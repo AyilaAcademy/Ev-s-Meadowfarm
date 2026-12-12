@@ -95,6 +95,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'ashley@ayilaacademy.net' ||
         request.auth.token.email == 'ashley70239@gmail.com'
       );
     }

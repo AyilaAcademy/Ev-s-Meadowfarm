@@ -1,19 +1,33 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, User } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  User,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Fallback gracefully if a restricted browser blocks local persistence
+});
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const OWNER_ADMIN_EMAIL = 'ashley70239@gmail.com';
+export const OWNER_ADMIN_EMAIL = 'ashley@ayilaacademy.net';
+export const OWNER_ADMIN_EMAILS = [
+  'ashley@ayilaacademy.net',
+  'ashley70239@gmail.com',
+] as const;
 
 export function isOwnerAdminUser(user: User | null): boolean {
   if (!user || !user.email || !user.emailVerified) return false;
-  return user.email.toLowerCase() === OWNER_ADMIN_EMAIL;
+  const normalized = user.email.toLowerCase();
+  return (OWNER_ADMIN_EMAILS as readonly string[]).includes(normalized);
 }
 
 export enum OperationType {

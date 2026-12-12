@@ -23,6 +23,7 @@ import {
   DEFAULT_CUSTOM_FARMER,
   sanitizeCustomFarmer,
 } from './CustomFarmerAvatar';
+import { AuthNoticeBanner, AuthNoticeInfo } from './AuthNoticeBanner';
 import { FARMER_AVATAR_OPTIONS, FarmerAvatarBadge, MeadowbrookLogo } from './FarmIcons';
 import { PWAInstallButton, ShareAppButton } from './PWAInstallButton';
 
@@ -31,6 +32,7 @@ interface TitleScreenProps {
   musicEnabled: boolean;
   authUser: User | null;
   authBusy: boolean;
+  authNotice?: AuthNoticeInfo | null;
   isOwnerAdmin: boolean;
   showCreateProfile: boolean;
   onChangeShowCreateProfile: (open: boolean) => void;
@@ -48,6 +50,8 @@ interface TitleScreenProps {
   ) => void;
   onDeleteProfile: (profileId: string) => void;
   onSignInGoogle: () => void;
+  onSignInGoogleRedirect?: () => void;
+  onDismissAuthNotice?: () => void;
   onSignOutGoogle: () => void;
   onOpenVisitors: () => void;
   onOpenLeaderboard: () => void;
@@ -59,6 +63,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   musicEnabled,
   authUser,
   authBusy,
+  authNotice,
   isOwnerAdmin,
   showCreateProfile,
   onChangeShowCreateProfile,
@@ -68,6 +73,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onUpdateProfile,
   onDeleteProfile,
   onSignInGoogle,
+  onSignInGoogleRedirect,
+  onDismissAuthNotice,
   onSignOutGoogle,
   onOpenVisitors,
   onOpenLeaderboard,
@@ -377,6 +384,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   </button>
                 )}
               </div>
+
+              {!authUser && authNotice && onDismissAuthNotice && (
+                <AuthNoticeBanner
+                  notice={authNotice}
+                  authBusy={authBusy}
+                  onTryRedirect={onSignInGoogleRedirect}
+                  onDismiss={onDismissAuthNotice}
+                />
+              )}
 
               {profiles.length === 0 ? (
                 <p className="pt-3 text-xs text-[#5C4B3A] leading-relaxed">

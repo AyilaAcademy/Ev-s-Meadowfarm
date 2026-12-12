@@ -34,6 +34,7 @@ import {
   ToolId,
   Weather,
 } from '../game/types';
+import { AuthNoticeBanner, AuthNoticeInfo } from './AuthNoticeBanner';
 import { CustomFarmerBuilder, CustomFarmerPortrait, sanitizeCustomFarmer } from './CustomFarmerAvatar';
 import { FarmBalancePanel } from './FarmBalancePanel';
 import { FARMER_AVATAR_OPTIONS, FarmerAvatarBadge, ProductIcon } from './FarmIcons';
@@ -300,6 +301,7 @@ interface PauseModalProps {
   tutorialActive: boolean;
   cloudAccountLabel?: string | null;
   authBusy?: boolean;
+  authNotice?: AuthNoticeInfo | null;
   isOwnerAdmin?: boolean;
   onUpdateProfile?: (updates: {
     farmerName: string;
@@ -311,6 +313,8 @@ interface PauseModalProps {
   onToggleSfx: () => void;
   onRestartTutorial: () => void;
   onSignInGoogle?: () => void;
+  onSignInGoogleRedirect?: () => void;
+  onDismissAuthNotice?: () => void;
   onSignOutGoogle?: () => void;
   onOpenVisitors?: () => void;
   onOpenContact?: () => void;
@@ -328,12 +332,15 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   tutorialActive,
   cloudAccountLabel,
   authBusy,
+  authNotice,
   isOwnerAdmin,
   onUpdateProfile,
   onToggleMusic,
   onToggleSfx,
   onRestartTutorial,
   onSignInGoogle,
+  onSignInGoogleRedirect,
+  onDismissAuthNotice,
   onSignOutGoogle,
   onOpenVisitors,
   onOpenContact,
@@ -624,15 +631,25 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 </button>
               </div>
             ) : onSignInGoogle ? (
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={onSignInGoogle}
-                className="w-full min-h-[44px] rounded-xl border border-[#2D5A27]/35 bg-[#EEF8EB] px-4 py-2 text-xs font-bold text-[#263A1F] inline-flex items-center justify-center gap-2 hover:bg-[#DFF1DA] cursor-pointer disabled:opacity-50"
-              >
-                <LogIn className="w-4 h-4 text-[#2D5A27]" />
-                <span>{authBusy ? 'Signing In...' : 'Sign In with Google (Cloud Save)'}</span>
-              </button>
+              <div>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={onSignInGoogle}
+                  className="w-full min-h-[44px] rounded-xl border border-[#2D5A27]/35 bg-[#EEF8EB] px-4 py-2 text-xs font-bold text-[#263A1F] inline-flex items-center justify-center gap-2 hover:bg-[#DFF1DA] cursor-pointer disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4 text-[#2D5A27]" />
+                  <span>{authBusy ? 'Signing In...' : 'Sign In with Google (Cloud Save)'}</span>
+                </button>
+                {authNotice && onDismissAuthNotice && (
+                  <AuthNoticeBanner
+                    notice={authNotice}
+                    authBusy={authBusy}
+                    onTryRedirect={onSignInGoogleRedirect}
+                    onDismiss={onDismissAuthNotice}
+                  />
+                )}
+              </div>
             ) : null}
 
             {isOwnerAdmin && onOpenVisitors && (

@@ -33,6 +33,7 @@ import {
   ProductId,
   SavedProfileSummary,
 } from '../game/types';
+import { AuthNoticeBanner, AuthNoticeInfo } from './AuthNoticeBanner';
 import { FarmerAvatarBadge } from './FarmIcons';
 
 export interface TradeDraftPayload {
@@ -53,7 +54,10 @@ interface LeaderboardModalProps {
   profileSummaries?: SavedProfileSummary[];
   authUser: User | null;
   authBusy: boolean;
+  authNotice?: AuthNoticeInfo | null;
   onSignInGoogle: () => void;
+  onSignInGoogleRedirect?: () => void;
+  onDismissAuthNotice?: () => void;
   neighbors: LeaderboardEntry[];
   coFarmerLinks: CoFarmerLinkRecord[];
   coFarmerFarms: Record<string, CoFarmerFarmShowcase>;
@@ -90,7 +94,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   profileSummaries = [],
   authUser,
   authBusy,
+  authNotice,
   onSignInGoogle,
+  onSignInGoogleRedirect,
+  onDismissAuthNotice,
   neighbors,
   coFarmerLinks,
   coFarmerFarms,
@@ -432,24 +439,34 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           </div>
           {/* SIGN-IN PROMPT (if guest on Co-Farmers or Trades tab) */}
           {!isSignedIn && (subTab === 'cofarmers' || subTab === 'trades') && (
-            <div className="rounded-2xl border border-[#D5C6AA] bg-white p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
-              <div className="space-y-1">
-                <h3 className="font-[var(--font-display)] text-base font-bold text-[#263A1F]">
-                  Sign in with Google to Sync Co-Farmers Live
-                </h3>
-                <p className="text-xs text-[#574938] leading-relaxed max-w-xl">
-                  When you sign in, you get your own short Co-Farmer Code. Connecting once syncs BOTH farmers automatically so you can trade crops, animal products, and coins or visit each other&apos;s live farms!
-                </p>
+            <div className="rounded-2xl border border-[#D5C6AA] bg-white p-5 shadow-sm">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h3 className="font-[var(--font-display)] text-base font-bold text-[#263A1F]">
+                    Sign in with Google to Sync Co-Farmers Live
+                  </h3>
+                  <p className="text-xs text-[#574938] leading-relaxed max-w-xl">
+                    When you sign in, you get your own short Co-Farmer Code. Connecting once syncs BOTH farmers automatically so you can trade crops, animal products, and coins or visit each other&apos;s live farms!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={onSignInGoogle}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2D5A27] text-white text-xs sm:text-sm font-bold hover:bg-[#23481E] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{authBusy ? 'Signing In...' : 'Sign In with Google'}</span>
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={onSignInGoogle}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2D5A27] text-white text-xs sm:text-sm font-bold hover:bg-[#23481E] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>{authBusy ? 'Signing In...' : 'Sign In with Google'}</span>
-              </button>
+              {authNotice && onDismissAuthNotice && (
+                <AuthNoticeBanner
+                  notice={authNotice}
+                  authBusy={authBusy}
+                  onTryRedirect={onSignInGoogleRedirect}
+                  onDismiss={onDismissAuthNotice}
+                />
+              )}
             </div>
           )}
 

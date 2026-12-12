@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User,
+} from 'firebase/auth';
 import {
   Award,
+  BarChart3,
   BookOpen,
   Clock,
   Droplets,
@@ -32,6 +40,7 @@ import {
 import { AnimalCareHutScreen } from './components/AnimalCareHutScreen';
 import { AnimalHabitatScreen } from './components/AnimalHabitatScreen';
 import { AnimalsModal } from './components/AnimalsModal';
+import { AuthNoticeInfo } from './components/AuthNoticeBanner';
 import { BarnAssistantModal } from './components/BarnAssistantModal';
 import { BrandFooterBar, ContactUsModal } from './components/BrandFooter';
 import { BullRidingModal } from './components/BullRidingModal';
@@ -335,6 +344,7 @@ export default function App() {
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [authNotice, setAuthNotice] = useState<AuthNoticeInfo | null>(null);
   const authUserRef = useRef<User | null>(null);
   const farmRef = useRef<FarmState | null>(farm);
   const screenRef = useRef<GameScreen>(screen);
@@ -502,6 +512,7 @@ export default function App() {
       }
 
       if (user && user.emailVerified) {
+        setAuthNotice(null);
         void (async () => {
           try {
             const localRecords = getAllLocalProfileRecords();
@@ -529,26 +540,149 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  const handleSignInGoogle = useCallback(async () => {
+  // Complete full-page Google Sign-In redirect results on mobile phones
+  useEffect(() => {
+    let active = true;
+    void getRedirectResult(auth)
+      .then((cred) => {
+        if (!active || !cred?.user) return;
+        setAuthNotice(null);
+        showToast(
+          `Signed in as ${cred.user.displayName || cred.user.email}! Your farm progress is now backed up to the cloud.`
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        const code = (err as { code?: string })?.code || '';
+        console.error('Google redirect sign-in error:', code, err);
+        if (code === 'auth/unauthorized-domain') {
+          const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+          setAuthNotice({
+            title: 'Domain needs to be authorized for Google Sign-In',
+            message:
+              'Add this app domain under Firebase Console -> Authentication -> Settings -> Authorized domains, then tap Sign In again.',
+            code,
+            unauthorizedDomain: host,
+          });
+        } else if (code && code !== 'auth/no-auth-event') {
+          setAuthNotice({
+            title: 'Google Sign-In did not finish',
+            message: `Your browser returned (${code}). If you are using an in-app browser or Home Screen app, try opening the farm link in Safari or Chrome.`,
+            code,
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
+
+  const handleSignInGoogleRedirect = useCallback(async () => {
+    const isTopLevel = typeof window === 'undefined' || window.top === window.self;
+    if (!isTopLevel) {
+      setAuthNotice({
+        title: 'Open in your phone browser to use Full-Page Sign-In',
+        message:
+          'Google blocks full-page redirect inside embedded frames. Tap Share to copy the link and open it directly in Safari or Chrome, or allow popups.',
+      });
+      return;
+    }
     setAuthBusy(true);
+    setAuthNotice(null);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      console.error('Google Redirect Sign-In error:', code, err);
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthNotice({
+          title: 'Domain needs to be authorized for Google Sign-In',
+          message:
+            'Add this app domain under Firebase Console -> Authentication -> Settings -> Authorized domains, then try again.',
+          code,
+          unauthorizedDomain: host,
+        });
+      } else {
+        setAuthNotice({
+          title: 'Could not open Google Sign-In',
+          message: `Please try opening the app directly in Safari or Chrome (${code || 'sign-in error'}).`,
+          code,
+        });
+      }
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleSignInGoogle = useCallback(async () => {
+    const startedAt = Date.now();
+    const isTopLevel = typeof window === 'undefined' || window.top === window.self;
+    setAuthBusy(true);
+    setAuthNotice(null);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       if (cred.user) {
+        setAuthNotice(null);
         showToast(
           `Signed in as ${cred.user.displayName || cred.user.email}! Your farm progress is now backed up to the cloud.`
         );
       }
     } catch (err) {
+      const elapsedMs = Date.now() - startedAt;
       const code = (err as { code?: string })?.code || '';
       console.error('Google Sign-In error:', code, err);
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+
       if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-        showToast(
-          `Google Sign-In blocked: ${host} must be added to Authorized domains in Firebase Console.`
-        );
-      } else if (code === 'auth/popup-blocked') {
-        showToast('Google Sign-In popup was blocked by your browser. Please allow popups and try again.');
-      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        const msg = `Google Sign-In blocked: ${host} must be added to Authorized domains in Firebase Console.`;
+        setAuthNotice({
+          title: 'This app URL needs to be added to Firebase Authorized domains',
+          message:
+            'Because this app is on a new URL, add the domain below in Firebase Console -> Authentication -> Settings -> Authorized domains.',
+          code,
+          unauthorizedDomain: host,
+        });
+        showToast(msg);
+      } else if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        if (isTopLevel) {
+          try {
+            await signInWithRedirect(auth, googleProvider);
+            return;
+          } catch (redirectErr) {
+            console.error('Fallback redirect sign-in failed:', redirectErr);
+          }
+        }
+        setAuthNotice({
+          title: 'Your phone blocked the Google Sign-In popup',
+          message:
+            'Allow popups for this site or tap Full-Page Google Sign-In below so Google opens directly instead of in a popup.',
+          code,
+          canTryRedirect: isTopLevel,
+        });
+        showToast('Google Sign-In popup was blocked on your phone.');
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        if (elapsedMs < 3500) {
+          setAuthNotice({
+            title: 'Google Sign-In popup closed quickly on your phone',
+            message: isTopLevel
+              ? 'Mobile browsers and Home Screen apps sometimes close sign-in popups automatically. Tap "Use Full-Page Google Sign-In" below instead (or open the app directly in Safari/Chrome).'
+              : 'Your phone browser closed the sign-in popup immediately. Try allowing popups or opening the app link directly in Safari or Chrome.',
+            code,
+            canTryRedirect: isTopLevel,
+          });
+        }
+      } else {
+        setAuthNotice({
+          title: 'Could not complete Google Sign-In',
+          message: isTopLevel
+            ? `Try "Use Full-Page Google Sign-In" below, or check your connection (${code || 'error'}).`
+            : `Please try again (${code || 'error'}).`,
+          code,
+          canTryRedirect: isTopLevel,
+        });
         showToast('Could not complete Google Sign-In. Please try again.');
       }
     } finally {
@@ -2878,6 +3012,7 @@ export default function App() {
           musicEnabled={musicEnabled}
           authUser={authUser}
           authBusy={authBusy}
+          authNotice={authNotice}
           isOwnerAdmin={isOwnerAdmin}
           showCreateProfile={showCreateProfile}
           onChangeShowCreateProfile={setShowCreateProfile}
@@ -2887,6 +3022,8 @@ export default function App() {
           onUpdateProfile={handleUpdateProfile}
           onDeleteProfile={handleDeleteProfile}
           onSignInGoogle={() => void handleSignInGoogle()}
+          onSignInGoogleRedirect={() => void handleSignInGoogleRedirect()}
+          onDismissAuthNotice={() => setAuthNotice(null)}
           onSignOutGoogle={() => void handleSignOutGoogle()}
           onOpenVisitors={() => setActiveModal('visitors')}
           onOpenLeaderboard={() => setActiveModal('leaderboard')}
@@ -2898,7 +3035,10 @@ export default function App() {
             profileSummaries={profileSummaries}
             authUser={authUser}
             authBusy={authBusy}
+            authNotice={authNotice}
             onSignInGoogle={() => void handleSignInGoogle()}
+            onSignInGoogleRedirect={() => void handleSignInGoogleRedirect()}
+            onDismissAuthNotice={() => setAuthNotice(null)}
             neighbors={friends}
             coFarmerLinks={coFarmerLinks}
             coFarmerFarms={coFarmerFarms}
@@ -3077,12 +3217,118 @@ export default function App() {
       onPointerDownCapture={handleRootPointerDownCapture}
       className="relative flex flex-col w-full h-dvh overflow-hidden select-none bg-[#F4EFE4]"
     >
-      {/* COMPACT IN-FLOW TOP BANNER + TOP BAR (Never overlaps playfield) */}
-      <header className="shrink-0 z-30 border-b border-[#DFD2B8] bg-[#FBF7EE] text-[#2B241A]">
-        {/* TOP BANNER: Chores + Urgent Porch/Care alerts on the left, Install + Share grouped together on the right */}
-        <div className="border-b border-[#E3D7C1] bg-[#F2E9D6] px-2.5 sm:px-4 py-1">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+      {/* COMPACT IN-FLOW TOP BAR (Never overlaps playfield) */}
+      <header className="shrink-0 z-30 border-b border-[#DFD2B8] bg-[#FBF7EE] px-2.5 sm:px-4 py-1.5 text-[#2B241A]">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
+          {/* Left: Farmhouse Back-to-Fields, Farmer Avatar, Farm Title, Wallet, Lv, Day Phase Countdown & Chores */}
+          <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1 min-w-0">
+            <button
+              type="button"
+              onClick={handleGoToFieldsFromAnywhere}
+              title={activeTab === 'fields' ? 'You are at the Fields & Farmhouse' : 'Back to Fields & Farmhouse'}
+              aria-label="Back to Fields"
+              className={`min-h-[40px] px-2 sm:px-2.5 py-1 rounded-xl border-2 inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'fields'
+                  ? 'border-[#C9B99B] bg-[#F5EFE0] text-[#263A1F] hover:bg-[#ECE2CC]'
+                  : 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA] shadow-xs ring-2 ring-[#2D5A27]/20'
+              }`}
+            >
+              <FarmhouseIcon className="w-7 h-7 shrink-0" />
+              <span className="text-xs font-extrabold leading-none">
+                {activeTab === 'fields' ? 'Fields' : 'Back to Fields'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                farmAudio.playSfx('click');
+                setPauseInitialEditTab('farmer');
+                setActiveModal('pause');
+              }}
+              title={`Dress up ${farm.profile.farmerName}'s overalls, hat & cowboy boots`}
+              aria-label={`Customize ${farm.profile.farmerName}'s outfit, hat, and boots`}
+              className="min-h-[40px] pl-1 pr-2.5 py-0.5 rounded-xl border border-[#D5C6AA] bg-white hover:bg-[#F5EFE0] hover:border-[#B69F78] inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 shadow-xs"
+            >
+              <div className="w-8 h-10 rounded-lg bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden">
+                <CustomFarmerPortrait
+                  farmer={farm.profile.customFarmer}
+                  className="w-8 h-10"
+                  showBackdrop={false}
+                />
+              </div>
+              <div className="text-left min-w-0">
+                <div className="font-[var(--font-display)] text-xs sm:text-sm font-bold text-[#263A1F] leading-tight truncate max-w-[110px] sm:max-w-[140px]">
+                  {farm.profile.farmerName}
+                </div>
+                <div className="text-[10px] font-bold text-[#7C5A34] leading-tight">
+                  Dress Up
+                </div>
+              </div>
+            </button>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-[var(--font-display)] text-sm sm:text-base font-bold text-[#263A1F] leading-tight truncate">
+                  Ev&apos;s Meadowfarm
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-[#6B5B4A]">
+                <span>
+                  {farm.season} Day {farm.day} · Yr {farm.year}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <WeatherIcon weather={farm.weather} className="w-3.5 h-3.5" />
+                  <span>{farm.weather}</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="h-5 w-px bg-[#E3D7C1] hidden sm:block" />
+
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-xs sm:text-sm font-bold">
+              <div className="font-[var(--font-mono)] text-[#2D5A27] tabular-nums" title="Farm Coins">
+                ${farm.coins}
+              </div>
+              <div className="flex items-center gap-1 text-[#78350F] tabular-nums" title={getRankTitle(farm.level)}>
+                <Award className="w-4 h-4 text-[#D97706]" />
+                <span>Lv {farm.level}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  farmAudio.playSfx('click');
+                  showToast(
+                    nextDayClock && dayPhaseInfo
+                      ? `${dayPhaseInfo.label} on the farm · ${dayPhaseInfo.nextPhaseLabel} in ${dayPhaseInfo.nextPhaseShortCountdown} · Sunrise in ${nextDayClock.longLabel}!`
+                      : 'A new farm morning arrives every 4 hours with a Patient Farmer Bonus!'
+                  );
+                }}
+                title="Morning, Afternoon & Night progress across each 4-hour farm day"
+                className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap font-[var(--font-mono)] tabular-nums ${
+                  farm.tutorialActive && farm.tutorialStep === 4
+                    ? 'border border-[#D97706] bg-[#FEF3C7] text-[#92400E] ring-2 ring-[#F59E0B]/60'
+                    : dayPhaseInfo?.phase === 'night'
+                    ? 'border border-[#C7D2FE] bg-[#EEF2FF] text-[#312E81] hover:bg-[#E0E7FF]'
+                    : dayPhaseInfo?.phase === 'afternoon'
+                    ? 'border border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
+                    : 'border border-[#B7D4B0] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA]'
+                }`}
+              >
+                {dayPhaseInfo?.phase === 'night' ? (
+                  <Moon className="w-3.5 h-3.5 text-[#312E81] shrink-0" />
+                ) : dayPhaseInfo?.phase === 'afternoon' ? (
+                  <Sunset className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5 text-[#2D5A27] shrink-0" />
+                )}
+                <span>{dayPhaseInfo?.label ?? 'Morning'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{nextDayClock?.shortLabel ?? '4h 00m'}</span>
+              </button>
+
               {!farm.tutorialActive && (
                 <DailyFarmGuide
                   variant="headerButton"
@@ -3135,305 +3381,209 @@ export default function App() {
                 </button>
               )}
             </div>
-
-            {/* Install & Share grouped together */}
-            <div
-              className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-[#E8DEC7]/80 border border-[#D7C8AC] ml-auto"
-              role="group"
-              aria-label="Install and Share App"
-            >
-              <PWAInstallButton compact />
-              <ShareAppButton compact farmName={farm.profile.farmName} />
-            </div>
           </div>
-        </div>
 
-        {/* MAIN TOP BAR */}
-        <div className="px-2.5 sm:px-4 py-1.5">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
-            {/* Left: Farmhouse Back-to-Fields, Farmer Avatar, Farm Title, Wallet, Lv & Morning Countdown */}
-            <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 min-w-0">
+          {/* Right: Almanac & Three-Bar Dropdown Menu (Sound, Install, Share & Menu inside) */}
+          <div className="flex items-center gap-1.5 ml-auto">
+            <button
+              type="button"
+              onClick={() => {
+                farmAudio.playSfx('click');
+                setMenuDropdownOpen(false);
+                setActiveModal('almanac');
+              }}
+              title="Seasonal Planting Almanac"
+              aria-label="Seasonal Planting Almanac"
+              className="min-h-[36px] min-w-[36px] px-2.5 py-1 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-4 h-4 text-[#2D5A27]" />
+              <span className="hidden sm:inline">Almanac</span>
+            </button>
+
+            <div className="relative">
               <button
                 type="button"
-                onClick={handleGoToFieldsFromAnywhere}
-                title={activeTab === 'fields' ? 'You are at the Fields & Farmhouse' : 'Back to Fields & Farmhouse'}
-                aria-label="Back to Fields"
-                className={`min-h-[40px] px-2 sm:px-2.5 py-1 rounded-xl border-2 inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeTab === 'fields'
-                    ? 'border-[#C9B99B] bg-[#F5EFE0] text-[#263A1F] hover:bg-[#ECE2CC]'
-                    : 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA] shadow-xs ring-2 ring-[#2D5A27]/20'
+                onClick={() => {
+                  farmAudio.playSfx('click');
+                  setMenuDropdownOpen((prev) => !prev);
+                }}
+                aria-label="Farm Menu"
+                aria-expanded={menuDropdownOpen}
+                aria-haspopup="menu"
+                className={`min-h-[36px] min-w-[36px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                  menuDropdownOpen
+                    ? 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24]'
+                    : 'border-[#D5C6AA] bg-white text-[#2B241A] hover:bg-[#F3EBD8]'
                 }`}
               >
-                <FarmhouseIcon className="w-7 h-7 shrink-0" />
-                <span className="text-xs font-extrabold leading-none">
-                  {activeTab === 'fields' ? 'Fields' : 'Back to Fields'}
-                </span>
+                <Menu className="w-4 h-4" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  farmAudio.playSfx('click');
-                  setPauseInitialEditTab('farmer');
-                  setActiveModal('pause');
-                }}
-                title={`Dress up ${farm.profile.farmerName}'s overalls, hat & cowboy boots`}
-                aria-label={`Customize ${farm.profile.farmerName}'s outfit, hat, and boots`}
-                className="min-h-[40px] pl-1 pr-2.5 py-0.5 rounded-xl border border-[#D5C6AA] bg-white hover:bg-[#F5EFE0] hover:border-[#B69F78] inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 shadow-xs"
-              >
-                <div className="w-8 h-10 rounded-lg bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden">
-                  <CustomFarmerPortrait
-                    farmer={farm.profile.customFarmer}
-                    className="w-8 h-10"
-                    showBackdrop={false}
+              {menuDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setMenuDropdownOpen(false)}
+                    aria-hidden="true"
                   />
-                </div>
-                <div className="text-left min-w-0">
-                  <div className="font-[var(--font-display)] text-xs sm:text-sm font-bold text-[#263A1F] leading-tight truncate max-w-[110px] sm:max-w-[140px]">
-                    {farm.profile.farmerName}
-                  </div>
-                  <div className="text-[10px] font-bold text-[#7C5A34] leading-tight">
-                    Dress Up
-                  </div>
-                </div>
-              </button>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-[var(--font-display)] text-sm sm:text-base font-bold text-[#263A1F] leading-tight truncate">
-                    Ev&apos;s Meadowfarm
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-[#6B5B4A]">
-                  <span>
-                    {farm.season} Day {farm.day} · Yr {farm.year}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <WeatherIcon weather={farm.weather} className="w-3.5 h-3.5" />
-                    <span>{farm.weather}</span>
-                  </span>
-                </div>
-              </div>
-
-              <div className="h-5 w-px bg-[#E3D7C1] hidden sm:block" />
-
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs sm:text-sm font-bold">
-                <div className="font-[var(--font-mono)] text-[#2D5A27] tabular-nums" title="Farm Coins">
-                  ${farm.coins}
-                </div>
-                <div className="flex items-center gap-1 text-[#78350F] tabular-nums" title={getRankTitle(farm.level)}>
-                  <Award className="w-4 h-4 text-[#D97706]" />
-                  <span>Lv {farm.level}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    farmAudio.playSfx('click');
-                    showToast(
-                      nextDayClock && dayPhaseInfo
-                        ? `${dayPhaseInfo.label} on the farm · ${dayPhaseInfo.nextPhaseLabel} in ${dayPhaseInfo.nextPhaseShortCountdown} · Sunrise in ${nextDayClock.longLabel}!`
-                        : 'A new farm morning arrives every 4 hours with a Patient Farmer Bonus!'
-                    );
-                  }}
-                  title="Morning, Afternoon & Night progress across each 4-hour farm day"
-                  className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap font-[var(--font-mono)] tabular-nums ${
-                    farm.tutorialActive && farm.tutorialStep === 4
-                      ? 'border border-[#D97706] bg-[#FEF3C7] text-[#92400E] ring-2 ring-[#F59E0B]/60'
-                      : dayPhaseInfo?.phase === 'night'
-                      ? 'border border-[#C7D2FE] bg-[#EEF2FF] text-[#312E81] hover:bg-[#E0E7FF]'
-                      : dayPhaseInfo?.phase === 'afternoon'
-                      ? 'border border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
-                      : 'border border-[#B7D4B0] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA]'
-                  }`}
-                >
-                  {dayPhaseInfo?.phase === 'night' ? (
-                    <Moon className="w-3.5 h-3.5 text-[#312E81] shrink-0" />
-                  ) : dayPhaseInfo?.phase === 'afternoon' ? (
-                    <Sunset className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
-                  ) : (
-                    <Sun className="w-3.5 h-3.5 text-[#2D5A27] shrink-0" />
-                  )}
-                  <span>{dayPhaseInfo?.label ?? 'Morning'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{nextDayClock?.shortLabel ?? '4h 00m'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Right: Almanac & Three-Bar Dropdown Menu (with Sound controls inside) */}
-            <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  farmAudio.playSfx('click');
-                  setMenuDropdownOpen(false);
-                  setActiveModal('almanac');
-                }}
-                title="Seasonal Planting Almanac"
-                aria-label="Seasonal Planting Almanac"
-                className="min-h-[36px] min-w-[36px] px-2.5 py-1 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <BookOpen className="w-4 h-4 text-[#2D5A27]" />
-                <span className="hidden sm:inline">Almanac</span>
-              </button>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    farmAudio.playSfx('click');
-                    setMenuDropdownOpen((prev) => !prev);
-                  }}
-                  aria-label="Farm Menu"
-                  aria-expanded={menuDropdownOpen}
-                  aria-haspopup="menu"
-                  className={`min-h-[36px] min-w-[36px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
-                    menuDropdownOpen
-                      ? 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24]'
-                      : 'border-[#D5C6AA] bg-white text-[#2B241A] hover:bg-[#F3EBD8]'
-                  }`}
-                >
-                  <Menu className="w-4 h-4" />
-                </button>
-
-                {menuDropdownOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setMenuDropdownOpen(false)}
-                      aria-hidden="true"
-                    />
-                    <div
-                      role="menu"
-                      aria-label="Farm Menu Options"
-                      className="absolute right-0 top-full mt-1.5 z-40 w-60 rounded-2xl border-2 border-[#D4C5AA] bg-[#FBF7EE] shadow-xl overflow-hidden text-[#2B241A]"
-                    >
-                      <div className="px-3 py-2 bg-[#F3EBD8] border-b border-[#E3D7C1] text-[11px] font-extrabold uppercase tracking-wide text-[#6B5B4A]">
-                        Sound &amp; Menu
-                      </div>
-
-                      <div className="p-1.5 space-y-1 border-b border-[#E7DCC7]">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={handleToggleMusic}
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-colors"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            {musicEnabled ? (
-                              <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
-                            ) : (
-                              <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
-                            )}
-                            <span>Farm Music</span>
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
-                              musicEnabled
-                                ? 'bg-[#ECF8E9] text-[#1E4E24] border border-[#B7D4B0]'
-                                : 'bg-[#F5EFE0] text-[#7A6A55] border border-[#D8CCB4]'
-                            }`}
-                          >
-                            {musicEnabled ? 'On' : 'Muted'}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={handleToggleSfx}
-                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-colors"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            {sfxEnabled ? (
-                              <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
-                            ) : (
-                              <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
-                            )}
-                            <span>Sound Effects</span>
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
-                              sfxEnabled
-                                ? 'bg-[#ECF8E9] text-[#1E4E24] border border-[#B7D4B0]'
-                                : 'bg-[#F5EFE0] text-[#7A6A55] border border-[#D8CCB4]'
-                            }`}
-                          >
-                            {sfxEnabled ? 'On' : 'Off'}
-                          </span>
-                        </button>
-                      </div>
-
-                      <div className="p-1.5 space-y-1">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            farmAudio.playSfx('click');
-                            setMenuDropdownOpen(false);
-                            setPauseInitialEditTab('farmer');
-                            setActiveModal('pause');
-                          }}
-                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
-                        >
-                          <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
-                          <span>Dress Up &amp; Profile</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            farmAudio.playSfx('click');
-                            setMenuDropdownOpen(false);
-                            setPauseInitialEditTab(undefined);
-                            setActiveModal('pause');
-                          }}
-                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
-                        >
-                          <Settings className="w-4 h-4 text-[#2D5A27] shrink-0" />
-                          <span>Pause &amp; Cloud Save</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            farmAudio.playSfx('click');
-                            setMenuDropdownOpen(false);
-                            setActiveModal('contact');
-                          }}
-                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
-                        >
-                          <Mail className="w-4 h-4 text-[#6B5B4A] shrink-0" />
-                          <span>Contact Us</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            farmAudio.playSfx('click');
-                            setMenuDropdownOpen(false);
-                            flushFarmSave(farm);
-                            refreshProfiles();
-                            setFieldUndoStack([]);
-                            tabHistoryRef.current = [];
-                            setPauseInitialEditTab(undefined);
-                            setActiveModal('none');
-                            setScreen('TITLE');
-                          }}
-                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#FEE2E2]/70 flex items-center gap-2 text-xs font-bold text-[#991B1B] text-left cursor-pointer transition-colors"
-                        >
-                          <Home className="w-4 h-4 shrink-0" />
-                          <span>Switch Farm / Title</span>
-                        </button>
-                      </div>
+                  <div
+                    role="menu"
+                    aria-label="Farm Menu Options"
+                    className="absolute right-0 top-full mt-1.5 z-40 w-60 rounded-2xl border-2 border-[#D4C5AA] bg-[#FBF7EE] shadow-xl overflow-hidden text-[#2B241A]"
+                  >
+                    <div className="px-3 py-2 bg-[#F3EBD8] border-b border-[#E3D7C1] text-[11px] font-extrabold uppercase tracking-wide text-[#6B5B4A]">
+                      Sound &amp; Menu
                     </div>
-                  </>
-                )}
-              </div>
+
+                    <div className="p-1.5 space-y-1 border-b border-[#E7DCC7]">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleToggleMusic}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {musicEnabled ? (
+                            <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                          ) : (
+                            <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
+                          )}
+                          <span>Farm Music</span>
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
+                            musicEnabled
+                              ? 'bg-[#ECF8E9] text-[#1E4E24] border border-[#B7D4B0]'
+                              : 'bg-[#F5EFE0] text-[#7A6A55] border border-[#D8CCB4]'
+                          }`}
+                        >
+                          {musicEnabled ? 'On' : 'Muted'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleToggleSfx}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {sfxEnabled ? (
+                            <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                          ) : (
+                            <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
+                          )}
+                          <span>Sound Effects</span>
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
+                            sfxEnabled
+                              ? 'bg-[#ECF8E9] text-[#1E4E24] border border-[#B7D4B0]'
+                              : 'bg-[#F5EFE0] text-[#7A6A55] border border-[#D8CCB4]'
+                          }`}
+                        >
+                          {sfxEnabled ? 'On' : 'Off'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Install & Share inside three-bar dropdown */}
+                    <div className="p-1.5 space-y-1 border-b border-[#E7DCC7]">
+                      <PWAInstallButton
+                        menuItem
+                        onModalClose={() => setMenuDropdownOpen(false)}
+                      />
+                      <ShareAppButton
+                        menuItem
+                        farmName={farm.profile.farmName}
+                        onModalClose={() => setMenuDropdownOpen(false)}
+                      />
+                    </div>
+
+                    <div className="p-1.5 space-y-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          farmAudio.playSfx('click');
+                          setMenuDropdownOpen(false);
+                          setPauseInitialEditTab('farmer');
+                          setActiveModal('pause');
+                        }}
+                        className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
+                        <span>Dress Up &amp; Profile</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          farmAudio.playSfx('click');
+                          setMenuDropdownOpen(false);
+                          setPauseInitialEditTab(undefined);
+                          setActiveModal('pause');
+                        }}
+                        className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
+                      >
+                        <Settings className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                        <span>Pause &amp; Cloud Save</span>
+                      </button>
+
+                      {isOwnerAdmin && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            farmAudio.playSfx('click');
+                            setMenuDropdownOpen(false);
+                            setActiveModal('visitors');
+                          }}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#EEF8EB] hover:bg-[#DFF2DA] border border-[#C6DFBF] flex items-center gap-2 text-xs font-bold text-[#1E4E24] text-left cursor-pointer transition-colors"
+                        >
+                          <BarChart3 className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                          <span>Visitor Insights</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          farmAudio.playSfx('click');
+                          setMenuDropdownOpen(false);
+                          setActiveModal('contact');
+                        }}
+                        className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
+                      >
+                        <Mail className="w-4 h-4 text-[#6B5B4A] shrink-0" />
+                        <span>Contact Us</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          farmAudio.playSfx('click');
+                          setMenuDropdownOpen(false);
+                          flushFarmSave(farm);
+                          refreshProfiles();
+                          setFieldUndoStack([]);
+                          tabHistoryRef.current = [];
+                          setPauseInitialEditTab(undefined);
+                          setActiveModal('none');
+                          setScreen('TITLE');
+                        }}
+                        className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#FEE2E2]/70 flex items-center gap-2 text-xs font-bold text-[#991B1B] text-left cursor-pointer transition-colors"
+                      >
+                        <Home className="w-4 h-4 shrink-0" />
+                        <span>Switch Farm / Title</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -4166,7 +4316,10 @@ export default function App() {
             profileSummaries={profileSummaries}
             authUser={authUser}
             authBusy={authBusy}
+            authNotice={authNotice}
             onSignInGoogle={() => void handleSignInGoogle()}
+            onSignInGoogleRedirect={() => void handleSignInGoogleRedirect()}
+            onDismissAuthNotice={() => setAuthNotice(null)}
             neighbors={friends}
             coFarmerLinks={coFarmerLinks}
             coFarmerFarms={coFarmerFarms}
@@ -4189,7 +4342,7 @@ export default function App() {
 
         {/* TRANSIENT ACTION TOAST */}
         {toast && (
-          <div className="pointer-events-none absolute top-3 right-3 z-30 max-w-xs sm:max-w-sm rounded-xl border border-[#C9B38A] bg-[#FBF7EE] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#263A1F] shadow-lg">
+          <div className="pointer-events-none fixed top-14 right-3 z-[60] max-w-xs sm:max-w-sm rounded-xl border border-[#C9B38A] bg-[#FBF7EE] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#263A1F] shadow-lg">
             {toast}
           </div>
         )}
@@ -4370,6 +4523,7 @@ export default function App() {
           tutorialActive={farm.tutorialActive}
           cloudAccountLabel={authUser ? authUser.displayName || authUser.email : null}
           authBusy={authBusy}
+          authNotice={authNotice}
           isOwnerAdmin={isOwnerAdmin}
           onUpdateProfile={(updates) => handleUpdateProfile(farm.profile.id, updates)}
           onToggleMusic={handleToggleMusic}
@@ -4381,6 +4535,8 @@ export default function App() {
             setActiveModal('none');
           }}
           onSignInGoogle={() => void handleSignInGoogle()}
+          onSignInGoogleRedirect={() => void handleSignInGoogleRedirect()}
+          onDismissAuthNotice={() => setAuthNotice(null)}
           onSignOutGoogle={() => void handleSignOutGoogle()}
           onOpenVisitors={() => {
             setPauseInitialEditTab(undefined);

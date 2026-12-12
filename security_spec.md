@@ -3,7 +3,7 @@
 ## 1. Data Invariants
 1. **Strict Farm Privacy**: A farmer's saved farms under `/users/{userId}/farms/{profileId}` can ONLY be read, listed, created, updated, or deleted by the verified authenticated user whose `request.auth.uid == userId`. No guest and no other signed-in player can ever read or list another player's private save.
 2. **Master Gate Parent Integrity**: A `/users/{userId}/farms/{profileId}` document cannot be created, read, updated, or deleted unless the parent `/users/{userId}` document exists and its `ownerId == request.auth.uid`.
-3. **Owner-Only Visitor Analytics**: Anonymous visit events in `/visits/{visitId}` are strictly write-once (`create` only) with zero PII and can ONLY be read or listed by the verified app owner (`ashley70239@gmail.com` with `email_verified == true`) or a document in `/admins/{uid}`.
+3. **Owner-Only Visitor Analytics**: Anonymous visit events in `/visits/{visitId}` are strictly write-once (`create` only) with zero PII and can ONLY be read or listed by the verified app owner (`ashley@ayilaacademy.net` or `ashley70239@gmail.com` with `email_verified == true`) or a document in `/admins/{uid}`.
 4. **No Self-Assigned Admin**: No client may create, update, or delete `/admins/{adminId}` documents.
 5. **Strict Temporal & Identity Immutability**: `ownerId`, `profileId`, and `createdAt` are immutable after creation; `createdAt` on create and `updatedAt` on update must equal `request.time`.
 6. **Zero-Scraping Co-Farmer Codes**: `/coFarmerCodes/{code}` supports exact-match `get` by verified users only (`allow list: if false`) and can only be created or updated by its `ownerId`.
