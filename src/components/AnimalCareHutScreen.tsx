@@ -19,12 +19,15 @@ import {
   getAnimalDisplayName,
   getAnimalHealths,
   getFarmAverageAnimalHealth,
+  getFarmWorkerProfile,
   getIllIndices,
+  getWorkerStaffingOverview,
   hasHiredWorker,
   HEALTH_RECOVER_THRESHOLD,
 } from '../game/engine';
 import { AnimalType, FarmState } from '../game/types';
-import { AnimalIcon, FarmhouseIcon, FarmWorkerIcon } from './FarmIcons';
+import { CustomFarmerPortrait } from './CustomFarmerAvatar';
+import { AnimalIcon, FarmhouseIcon } from './FarmIcons';
 
 interface AnimalCareHutScreenProps {
   state: FarmState;
@@ -182,35 +185,63 @@ export const AnimalCareHutScreen: React.FC<AnimalCareHutScreenProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
-            {hasFarmVet && onRunFarmVet ? (
-              <button
-                type="button"
-                onClick={() => {
-                  farmAudio.playSfx('click');
-                  onRunFarmVet();
-                }}
-                title="Give every resting animal +32% HP and wellness checkups across all pastures"
-                className="min-h-[40px] pl-1.5 pr-3 py-1 rounded-xl bg-[#2D5A27] hover:bg-[#23481E] text-xs sm:text-sm font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
-              >
-                <FarmWorkerIcon workerId="farm_vet" className="w-6 h-6 shrink-0" />
-                <span>{illAnimals.length > 0 ? `Vet Checkup All (${illAnimals.length})` : 'Vet Wellness Check'}</span>
-              </button>
-            ) : (
-              onOpenCrew && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    farmAudio.playSfx('click');
-                    onOpenCrew();
-                  }}
-                  title="Hire a Farm Veterinarian in Farm Crew for 1-tap animal checkups"
-                  className="min-h-[40px] pl-1.5 pr-3 py-1 rounded-xl border border-[#D97706]/60 bg-[#FFFBEB] hover:bg-[#FEF3C7] text-xs sm:text-sm font-bold text-[#92400E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
-                >
-                  <FarmWorkerIcon workerId="farm_vet" className="w-6 h-6 shrink-0" />
-                  <span>Hire Farm Vet</span>
-                </button>
-              )
-            )}
+            {(() => {
+              const vetProfile = getFarmWorkerProfile(state, 'farm_vet');
+              const vetStaff = getWorkerStaffingOverview(state).roles.farm_vet;
+              return hasFarmVet && onRunFarmVet ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      farmAudio.playSfx('click');
+                      onRunFarmVet();
+                    }}
+                    title={`${vetProfile.name}: Give resting animals +32% HP and wellness checkups (${vetStaff.hired}/${vetStaff.needed} Vets staffed)`}
+                    className="min-h-[40px] pl-1.5 pr-3 py-1 rounded-xl bg-[#2D5A27] hover:bg-[#23481E] text-xs sm:text-sm font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                  >
+                    <div className="w-6 h-7 rounded-md bg-[#F4ECDC] overflow-hidden shrink-0">
+                      <CustomFarmerPortrait farmer={vetProfile.avatar} className="w-6 h-7" showBackdrop={false} />
+                    </div>
+                    <span>
+                      {illAnimals.length > 0
+                        ? `${vetProfile.name}: Checkup (${illAnimals.length})`
+                        : `${vetProfile.name}: Wellness Check`}
+                      {vetStaff.needed > 1 ? ` · ${vetStaff.hired}/${vetStaff.needed}` : ''}
+                    </span>
+                  </button>
+                  {vetStaff.missing > 0 && onOpenCrew && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        farmAudio.playSfx('click');
+                        onOpenCrew();
+                      }}
+                      title="Your herd grew! Hire another Farm Vet in Farm Crew"
+                      className="min-h-[40px] px-2.5 py-1 rounded-xl border border-[#D97706]/60 bg-[#FFFBEB] hover:bg-[#FEF3C7] text-xs font-bold text-[#92400E] cursor-pointer whitespace-nowrap shadow-xs"
+                    >
+                      +1 Vet Needed
+                    </button>
+                  )}
+                </div>
+              ) : (
+                onOpenCrew && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      farmAudio.playSfx('click');
+                      onOpenCrew();
+                    }}
+                    title="Hire a Farm Veterinarian in Farm Crew for 1-tap animal checkups"
+                    className="min-h-[40px] pl-1.5 pr-3 py-1 rounded-xl border border-[#D97706]/60 bg-[#FFFBEB] hover:bg-[#FEF3C7] text-xs sm:text-sm font-bold text-[#92400E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                  >
+                    <div className="w-6 h-7 rounded-md bg-[#F4ECDC] overflow-hidden shrink-0">
+                      <CustomFarmerPortrait farmer={vetProfile.avatar} className="w-6 h-7" showBackdrop={false} />
+                    </div>
+                    <span>Hire Farm Vet ({vetStaff.needed} needed)</span>
+                  </button>
+                )
+              );
+            })()}
             <div className="flex items-center gap-3 text-xs font-bold text-[#4A3D2C] font-[var(--font-mono)] tabular-nums">
               <span>Coins: ${state.coins}</span>
               <span aria-hidden="true">·</span>

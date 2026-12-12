@@ -115,6 +115,36 @@ export function drawCustomFarmerOnCanvas(
     ctx.arc(0, headY - 7.5, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  } else if (cfg.hairStyle === 'spiky') {
+    ctx.beginPath();
+    ctx.moveTo(-10, headY - 2);
+    ctx.lineTo(-12, headY - 9);
+    ctx.lineTo(-6, headY - 7);
+    ctx.lineTo(-4, headY - 13);
+    ctx.lineTo(0, headY - 8.5);
+    ctx.lineTo(4, headY - 13);
+    ctx.lineTo(6, headY - 7);
+    ctx.lineTo(12, headY - 9);
+    ctx.lineTo(10, headY - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hairStyle === 'longWavy') {
+    ctx.beginPath();
+    ctx.roundRect(-11.5, headY - 3, 23, 19, 6);
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hairStyle === 'spaceBuns') {
+    ctx.beginPath();
+    ctx.arc(-8.5, headY - 8.2, 4.2, 0, Math.PI * 2);
+    ctx.arc(8.5, headY - 8.2, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hairStyle === 'sidePart') {
+    ctx.beginPath();
+    ctx.arc(0, headY - 2, 10.2, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.fill();
+    ctx.stroke();
   }
 
   // Animated Legs & Boots
@@ -126,9 +156,18 @@ export function drawCustomFarmerOnCanvas(
       : cfg.outfitStyle === 'barnJacket' ||
         cfg.outfitStyle === 'ranchVest' ||
         cfg.outfitStyle === 'cowboyFringe' ||
-        cfg.outfitStyle === 'sheriffDuster'
+        cfg.outfitStyle === 'sheriffDuster' ||
+        cfg.outfitStyle === 'rodeoStar' ||
+        cfg.outfitStyle === 'harvestUniform' ||
+        cfg.outfitStyle === 'marketApron' ||
+        cfg.outfitStyle === 'shearerGear' ||
+        cfg.outfitStyle === 'gardenHoodie' ||
+        cfg.outfitStyle === 'fairChampion' ||
+        cfg.outfitStyle === 'scarecrowPatch'
       ? '#365880'
       : outfit.main;
+
+  const isSneaker = cfg.bootsStyle === 'farmSneakers';
 
   const drawLeg = (side: -1 | 1, swing: number) => {
     ctx.save();
@@ -147,20 +186,27 @@ export function drawCustomFarmerOnCanvas(
     // Boot shaft
     ctx.fillStyle = boots.color;
     ctx.beginPath();
-    ctx.roundRect(-3, 8.5, 6, 6.2, 1.5);
+    ctx.roundRect(-3, isSneaker ? 11 : 8.5, 6, isSneaker ? 3.8 : 6.2, 1.5);
     ctx.fill();
     ctx.stroke();
 
     // Boot trim
     ctx.fillStyle = boots.trim;
-    ctx.fillRect(-2.9, 8.5, 5.8, 1.8);
+    ctx.fillRect(-2.9, isSneaker ? 13.5 : 8.5, 5.8, 1.8);
 
     // Boot toe
-    ctx.fillStyle = boots.color;
+    ctx.fillStyle = isSneaker ? '#FFFFFF' : boots.color;
     ctx.beginPath();
     ctx.ellipse(1.4, 15, 3.8, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    if (cfg.bootsStyle === 'goldSpurs') {
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.arc(-3.5, 13.5, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   };
@@ -172,9 +218,20 @@ export function drawCustomFarmerOnCanvas(
   const sleeveColor =
     cfg.outfitStyle === 'barnJacket' ||
     cfg.outfitStyle === 'cowboyFringe' ||
-    cfg.outfitStyle === 'sheriffDuster'
+    cfg.outfitStyle === 'sheriffDuster' ||
+    cfg.outfitStyle === 'harvestUniform' ||
+    cfg.outfitStyle === 'mechanicGear' ||
+    cfg.outfitStyle === 'vetScrubs' ||
+    cfg.outfitStyle === 'beeKeeper' ||
+    cfg.outfitStyle === 'gardenHoodie' ||
+    cfg.outfitStyle === 'barnRaincoat' ||
+    cfg.outfitStyle === 'fairChampion' ||
+    cfg.outfitStyle === 'scarecrowPatch' ||
+    cfg.outfitStyle === 'rodeoStar'
       ? outfit.main
-      : cfg.outfitStyle === 'plaidOveralls' || cfg.outfitStyle === 'rodeoChaps'
+      : cfg.outfitStyle === 'plaidOveralls' ||
+        cfg.outfitStyle === 'rodeoChaps' ||
+        cfg.outfitStyle === 'shearerGear'
       ? '#DC2626'
       : outfit.shirt;
 
@@ -188,7 +245,7 @@ export function drawCustomFarmerOnCanvas(
   ctx.roundRect(-2.4, 0, 4.8, 11.5, 2.2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = skin.base;
+  ctx.fillStyle = cfg.outfitStyle === 'beeKeeper' ? '#FEF3C7' : skin.base;
   ctx.beginPath();
   ctx.arc(0, 12.2, 2.2, 0, Math.PI * 2);
   ctx.fill();
@@ -362,6 +419,166 @@ export function drawCustomFarmerOnCanvas(
     ctx.fillRect(left, hipY - 2.8, torsoW, 2.6);
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(-2.4, hipY - 3.2, 4.8, 3.4);
+  } else if (cfg.outfitStyle === 'harvestUniform') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.accent;
+    ctx.fillRect(left + 1, torsoTop + 0.5, 4, 1.8);
+    ctx.fillRect(left + torsoW - 5, torsoTop + 0.5, 4, 1.8);
+    ctx.fillStyle = '#5C3317';
+    ctx.fillRect(left, hipY - 2.8, torsoW, 2.4);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-2, hipY - 3.2, 4, 3);
+  } else if (cfg.outfitStyle === 'mechanicGear') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left - 0.4, torsoTop, torsoW + 0.8, torsoH + 0.8, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(left + 0.6, torsoTop + 8.5, torsoW - 1.2, 2);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(left + 1.5, torsoTop + 3.5, 4.5, 2.5);
+  } else if (cfg.outfitStyle === 'vetScrubs') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.shirt;
+    ctx.beginPath();
+    ctx.moveTo(-3.5, torsoTop + 0.5);
+    ctx.lineTo(0, torsoTop + 5);
+    ctx.lineTo(3.5, torsoTop + 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(left + torsoW * 0.74, torsoTop + 6.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.outfitStyle === 'irrigationGear') {
+    ctx.fillStyle = outfit.shirt;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left + 1.5, torsoTop + 5, torsoW - 3, torsoH - 5, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(left + 1.5, torsoTop + 12, torsoW - 3, 1.8);
+  } else if (cfg.outfitStyle === 'marketApron') {
+    ctx.fillStyle = outfit.shirt;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left + 1.5, torsoTop + 3.5, torsoW - 3, torsoH - 2, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.fillRect(-3.8, torsoTop + 9, 7.6, 4.5);
+  } else if (cfg.outfitStyle === 'shearerGear') {
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.main;
+    ctx.fillRect(left + 0.5, torsoTop + 1, torsoW * 0.42, torsoH - 3.5);
+    ctx.fillRect(left + torsoW * 0.58, torsoTop + 1, torsoW * 0.42 - 0.5, torsoH - 3.5);
+    ctx.fillStyle = '#5C3317';
+    ctx.fillRect(left, hipY - 2.8, torsoW, 2.6);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-2.4, hipY - 3.2, 4.8, 3.4);
+  } else if (cfg.outfitStyle === 'beeKeeper') {
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.main;
+    ctx.fillRect(left + 1, torsoTop + 0.5, torsoW - 2, 2.5);
+    ctx.fillRect(left, hipY - 2.6, torsoW, 2.4);
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(3.5, torsoTop + 7, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.outfitStyle === 'gardenHoodie') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.dark;
+    ctx.fillRect(left + 2, torsoTop + 9.5, torsoW - 4, 5);
+    ctx.fillStyle = outfit.accent;
+    ctx.beginPath();
+    ctx.arc(4, torsoTop + 5.5, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.outfitStyle === 'barnRaincoat') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.moveTo(left, torsoTop);
+    ctx.lineTo(left + torsoW, torsoTop);
+    ctx.lineTo(left + torsoW + 2.2, hipY + 3.5);
+    ctx.lineTo(left - 2.2, hipY + 3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.accent;
+    for (const dy of [5.5, 10, 14.5]) {
+      ctx.beginPath();
+      ctx.arc(0, torsoTop + dy, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (cfg.outfitStyle === 'fairChampion') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(left + 1.5, torsoTop + 1);
+    ctx.lineTo(left + torsoW - 1.5, hipY - 1.5);
+    ctx.stroke();
+    ctx.fillStyle = '#2563EB';
+    ctx.beginPath();
+    ctx.arc(left + torsoW * 0.76, torsoTop + 5.5, 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.outfitStyle === 'scarecrowPatch') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.accent;
+    ctx.fillRect(left + 1.5, torsoTop + 5.5, 4.5, 4);
+    ctx.fillStyle = outfit.shirt;
+    ctx.fillRect(left + torsoW - 6, torsoTop + 9.5, 4.5, 4);
+  } else if (cfg.outfitStyle === 'rodeoStar') {
+    ctx.fillStyle = outfit.main;
+    ctx.beginPath();
+    ctx.roundRect(left, torsoTop, torsoW, torsoH, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.accent;
+    ctx.fillRect(left + 0.5, torsoTop + 0.5, torsoW - 1, 5.5);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, torsoTop + 3.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5C3317';
+    ctx.fillRect(left, hipY - 2.8, torsoW, 2.6);
   } else {
     // Classic Overalls & Plaid Overalls
     ctx.fillStyle = cfg.outfitStyle === 'plaidOveralls' ? '#DC2626' : outfit.shirt;
@@ -407,6 +624,25 @@ export function drawCustomFarmerOnCanvas(
     ctx.moveTo(2.4, headY - 0.5);
     ctx.quadraticCurveTo(4.2, headY - 2.1, 6, headY - 0.5);
     ctx.stroke();
+  } else if (cfg.faceStyle === 'blushSmile') {
+    ctx.strokeStyle = '#2B241A';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-4.3, headY - 0.3);
+    ctx.quadraticCurveTo(-2.5, headY - 2.2, -0.7, headY - 0.3);
+    ctx.moveTo(2.4, headY - 0.3);
+    ctx.quadraticCurveTo(4.2, headY - 2.2, 6, headY - 0.3);
+    ctx.stroke();
+  } else if (cfg.faceStyle === 'starry') {
+    ctx.beginPath();
+    ctx.arc(-2.5, headY - 0.5, 1.7, 0, Math.PI * 2);
+    ctx.arc(4.2, headY - 0.5, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(-2.5, headY - 0.5, 0.8, 0, Math.PI * 2);
+    ctx.arc(4.2, headY - 0.5, 0.8, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.beginPath();
     ctx.arc(-2.5, headY - 0.5, 1.25, 0, Math.PI * 2);
@@ -416,7 +652,7 @@ export function drawCustomFarmerOnCanvas(
 
   // Blush
   ctx.fillStyle = skin.blush;
-  ctx.globalAlpha = cfg.faceStyle === 'rosy' ? 0.7 : 0.38;
+  ctx.globalAlpha = cfg.faceStyle === 'rosy' || cfg.faceStyle === 'blushSmile' ? 0.7 : 0.38;
   ctx.beginPath();
   ctx.ellipse(-4.6, headY + 2.3, 2, 1.2, 0, 0, Math.PI * 2);
   ctx.ellipse(6.2, headY + 2.3, 2, 1.2, 0, 0, Math.PI * 2);
@@ -444,6 +680,23 @@ export function drawCustomFarmerOnCanvas(
     ctx.beginPath();
     ctx.arc(4.2, headY - 0.5, 2.7, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (cfg.faceStyle === 'sunglasses') {
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.roundRect(-6.2, headY - 2.6, 6, 4, 1.2);
+    ctx.roundRect(1, headY - 2.6, 6, 4, 1.2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (cfg.faceStyle === 'mustache') {
+    ctx.fillStyle = hair.base;
+    ctx.beginPath();
+    ctx.ellipse(-1, headY + 2.6, 2.6, 1.1, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(2.8, headY + 2.6, 2.6, 1.1, 0.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Smile
@@ -458,8 +711,8 @@ export function drawCustomFarmerOnCanvas(
     ctx.fill();
     ctx.stroke();
   } else {
-    ctx.moveTo(-1.8, headY + 3.6);
-    ctx.quadraticCurveTo(1, headY + 6.2, 3.8, headY + 3.6);
+    ctx.moveTo(-1.8, headY + (cfg.faceStyle === 'mustache' ? 4.4 : 3.6));
+    ctx.quadraticCurveTo(1, headY + (cfg.faceStyle === 'mustache' ? 6.4 : 6.2), 3.8, headY + (cfg.faceStyle === 'mustache' ? 4.4 : 3.6));
     ctx.stroke();
   }
 
@@ -582,6 +835,156 @@ export function drawCustomFarmerOnCanvas(
       ctx.arc(fl.dx, headY + fl.dy, 0.9, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (cfg.hatStyle === 'safariHat') {
+    ctx.fillStyle = '#D6C29F';
+    ctx.strokeStyle = '#785A32';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, headY - 7, 13.8, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#E5D5B5';
+    ctx.beginPath();
+    ctx.arc(0, headY - 7.5, 7.2, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#2D5A27';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-7, headY - 8.5);
+    ctx.quadraticCurveTo(0, headY - 7.2, 7, headY - 8.5);
+    ctx.stroke();
+  } else if (cfg.hatStyle === 'hardHat') {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, headY - 6, 9.6, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#EAB308';
+    ctx.beginPath();
+    ctx.ellipse(2, headY - 6.2, 11.2, 2.1, 0.06, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hatStyle === 'vetCap') {
+    ctx.fillStyle = outfit.main;
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, headY - 5.5, 9.2, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, headY - 9.5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.hatStyle === 'bandana') {
+    ctx.fillStyle = '#DC2626';
+    ctx.strokeStyle = '#7F1D1D';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, headY - 4.5, 9.4, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hatStyle === 'beanie') {
+    ctx.fillStyle = outfit.main;
+    ctx.strokeStyle = '#2B241A';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, headY - 5, 9.5, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = outfit.accent;
+    ctx.beginPath();
+    ctx.arc(0, headY - 14.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.hatStyle === 'beekeeperVeil') {
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, headY - 7, 13.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(0, headY - 7.5, 7.2, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(254, 249, 195, 0.35)';
+    ctx.fillRect(-9.5, headY - 6.5, 19, 14);
+  } else if (cfg.hatStyle === 'championCrown') {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-7.5, headY - 7);
+    ctx.lineTo(-8.5, headY - 14.5);
+    ctx.lineTo(-4, headY - 10.5);
+    ctx.lineTo(0, headY - 15.5);
+    ctx.lineTo(4, headY - 10.5);
+    ctx.lineTo(8.5, headY - 14.5);
+    ctx.lineTo(7.5, headY - 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hatStyle === 'beret') {
+    ctx.fillStyle = outfit.main;
+    ctx.strokeStyle = '#2B241A';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(1, headY - 9, 10.5, 4.4, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hatStyle === 'bucketHat') {
+    ctx.fillStyle = outfit.main;
+    ctx.strokeStyle = '#2B241A';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, headY - 6.5, 12.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-7.5, headY - 13, 15, 6.5, 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (cfg.hatStyle === 'visor') {
+    ctx.fillStyle = outfit.main;
+    ctx.strokeStyle = '#2B241A';
+    ctx.lineWidth = 1;
+    ctx.fillRect(-9, headY - 8.2, 18, 2.8);
+    ctx.fillStyle = outfit.dark;
+    ctx.beginPath();
+    ctx.ellipse(4.5, headY - 6.2, 7.5, 1.8, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Optional Stethoscope or Camera around neck if equipped
+  if (cfg.gear === 'stethoscope') {
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, torsoTop + 1);
+    ctx.quadraticCurveTo(0, torsoTop + 9, 4.5, torsoTop + 1);
+    ctx.stroke();
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath();
+    ctx.arc(0, torsoTop + 7.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (cfg.gear === 'camera') {
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-4, torsoTop + 6, 8, 5.5);
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(0, torsoTop + 8.8, 1.8, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Front Arm + Tending Prop
@@ -602,7 +1005,7 @@ export function drawCustomFarmerOnCanvas(
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = skin.base;
+  ctx.fillStyle = cfg.outfitStyle === 'beeKeeper' ? '#FEF3C7' : skin.base;
   ctx.beginPath();
   ctx.arc(0, 12.2, 2.2, 0, Math.PI * 2);
   ctx.fill();
@@ -654,12 +1057,122 @@ export function drawCustomFarmerOnCanvas(
     ctx.ellipse(2, 13.8, 4.2, 2.2, 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  } else if (opts.tendingProp === 'lantern') {
+  } else if (opts.tendingProp === 'lantern' || (opts.tendingProp === 'none' && cfg.gear === 'lantern')) {
     ctx.fillStyle = '#FEF08A';
     ctx.strokeStyle = '#92400E';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(-2, 13.5, 5.5, 6.5, 1.5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'wrench') {
+    ctx.fillStyle = '#CBD5E1';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-1.2, 11, 2.4, 9.5, 1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 10.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'basket') {
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-3.5, 13.5, 8, 6, 1.5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'crate') {
+    ctx.fillStyle = '#C28848';
+    ctx.strokeStyle = '#5C3317';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-3.5, 13, 8.5, 6.5, 1.2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'shears') {
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-1, 13);
+    ctx.lineTo(4, 19);
+    ctx.moveTo(3, 13);
+    ctx.lineTo(-1, 19);
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'pitchfork') {
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(1, 5);
+    ctx.lineTo(1, 22);
+    ctx.stroke();
+    ctx.strokeStyle = '#64748B';
+    ctx.beginPath();
+    ctx.moveTo(-2, 5);
+    ctx.lineTo(4, 5);
+    ctx.moveTo(-2, 2);
+    ctx.lineTo(-2, 5);
+    ctx.moveTo(1, 2);
+    ctx.lineTo(1, 5);
+    ctx.moveTo(4, 2);
+    ctx.lineTo(4, 5);
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'guitar') {
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(2, 14, 3.8, 4.6, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#5C3317';
+    ctx.fillRect(-3.5, 9, 2, 7);
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'lasso') {
+    ctx.strokeStyle = '#D97706';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(1.5, 15, 4.2, 5.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'honeyJar') {
+    ctx.fillStyle = '#FBBF24';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(-2.5, 13, 6.5, 7, 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'carrotBunch') {
+    ctx.fillStyle = '#F97316';
+    ctx.strokeStyle = '#9A3412';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-2, 13);
+    ctx.lineTo(4, 13);
+    ctx.lineTo(1, 21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'pieBasket') {
+    ctx.fillStyle = '#D97706';
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(1.5, 16, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (opts.tendingProp === 'none' && cfg.gear === 'trophy') {
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-3, 11);
+    ctx.lineTo(5, 11);
+    ctx.lineTo(3, 17);
+    ctx.lineTo(-1, 17);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
   }

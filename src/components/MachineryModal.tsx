@@ -1,25 +1,19 @@
 import React from 'react';
-import { ArrowUpCircle, Check, Lock, Pencil, Tractor, Wrench, X } from 'lucide-react';
-import { FARM_WORKERS, FARMHAND_TIERS, MACHINERY_LIST } from '../game/data';
+import { ArrowUpCircle, Check, Lock, Tractor, Wrench, X } from 'lucide-react';
+import { MACHINERY_LIST } from '../game/data';
 import {
-  getFarmAssistant,
   getFarmFieldCount,
-  getHiredWorkerCount,
+  getMachineryDiscountRate,
   getMachineryEffectiveCost,
   getMachineryTier,
   getRankTitle,
-  getUnlockedPenCount,
   getXpProgress,
-  hasHiredWorker,
 } from '../game/engine';
 import { FarmState, MachineryId } from '../game/types';
-import { CustomFarmerPortrait } from './CustomFarmerAvatar';
-import { FarmhandIcon } from './FarmIcons';
 
 interface MachineryModalProps {
   state: FarmState;
   onBuy: (machineId: MachineryId) => void;
-  onOpenAssistant?: () => void;
   onClose?: () => void;
   asScreen?: boolean;
 }
@@ -27,16 +21,10 @@ interface MachineryModalProps {
 export const MachineryModal: React.FC<MachineryModalProps> = ({
   state,
   onBuy,
-  onOpenAssistant,
   onClose,
   asScreen = false,
 }) => {
-  const assistant = getFarmAssistant(state);
-  const unlockedPens = getUnlockedPenCount(state);
-  const totalCrewHired = getHiredWorkerCount(state);
-  const totalCrewSlots = 1 + FARM_WORKERS.length;
-  const hasMechanicDiscount = hasHiredWorker(state, 'equipment_operator');
-  const nextAssistantSpec = assistant.tier === 0 ? FARMHAND_TIERS[0] : assistant.tier === 1 ? FARMHAND_TIERS[1] : null;
+  const mechanicDiscountPct = Math.round(getMachineryDiscountRate(state) * 100);
   const xpProg = getXpProgress(state.xp, state.level);
   const currentFields = getFarmFieldCount(state);
   const ownedCount = Object.values(state.machinery).filter(Boolean).length;
@@ -65,6 +53,7 @@ export const MachineryModal: React.FC<MachineryModalProps> = ({
             <p className="text-xs font-medium text-[#6B5B4A] font-[var(--font-mono)] tabular-nums">
               Level {state.level} · {getRankTitle(state.level)} · {currentFields} Fields ({state.plots.length} Plots) · {ownedCount}/{MACHINERY_LIST.length} Owned
               {fieldUpgradesCount > 0 ? ` · ${fieldUpgradesCount} Whole-Field` : ''}
+              {mechanicDiscountPct > 0 ? ` · ${mechanicDiscountPct}% Crew Off` : ''}
             </p>
           </div>
         </div>
@@ -113,68 +102,6 @@ export const MachineryModal: React.FC<MachineryModalProps> = ({
               <strong className="text-[#263A1F]">Stage 2 (Whole Field in 1 click)</strong> when your farm grows bigger.
             </p>
           </div>
-
-          {/* Farm Crew & Barn Assistant Hiring Card */}
-          {onOpenAssistant && (
-            <div
-              className={`rounded-2xl border p-4 transition-colors ${
-                totalCrewHired > 0
-                  ? 'border-[#8CB883] bg-[#EDF7EA]'
-                  : 'border-[#D97706]/45 bg-[#FFFBEB]'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3 min-w-0">
-                  {assistant.tier > 0 ? (
-                    <div className="w-12 h-14 rounded-xl bg-[#EBF6E7] border-2 border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
-                      <CustomFarmerPortrait farmer={assistant.avatar} className="w-12 h-14" showBackdrop={false} />
-                    </div>
-                  ) : (
-                    <FarmhandIcon className="w-12 h-12 shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <h3 className="font-[var(--font-display)] text-base sm:text-lg font-bold text-[#263A1F]">
-                        Farm Crew &amp; Barn Assistants
-                      </h3>
-                      <span className="text-xs font-semibold text-[#6B5B4A] font-[var(--font-mono)] tabular-nums">
-                        · {totalCrewHired}/{totalCrewSlots} Workers Hired
-                        {hasMechanicDiscount ? ' · 15% Mechanic Discount Active' : ''}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm text-[#3A3022] leading-relaxed">
-                      Hire your custom Barn Assistant plus Field Hands, Irrigation Techs, Equipment Operators (15% off machinery!), Shearer &amp; Farrier, Farm Vet, and Market Helper.
-                      {assistant.tier === 0 && nextAssistantSpec
-                        ? ` Barn Assistant unlocks at Lv ${nextAssistantSpec.unlockLevel} with ${nextAssistantSpec.minUnlockedPens} Pens (have ${unlockedPens}).`
-                        : ''}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onOpenAssistant}
-                  className={`shrink-0 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shadow-xs ${
-                    totalCrewHired === 0
-                      ? 'bg-[#D97706] hover:bg-[#B45309] text-white'
-                      : 'bg-white hover:bg-[#EFE6D4] border border-[#2D5A27]/40 text-[#263A1F]'
-                  }`}
-                >
-                  {totalCrewHired === 0 ? (
-                    <>
-                      <ArrowUpCircle className="w-4 h-4 shrink-0" />
-                      <span>Hire Farm Crew</span>
-                    </>
-                  ) : (
-                    <>
-                      <Pencil className="w-4 h-4 text-[#2D5A27] shrink-0" />
-                      <span>Manage Farm Crew</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Machinery Cards */}
           {MACHINERY_LIST.map((m) => {

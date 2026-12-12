@@ -43,6 +43,7 @@ import {
   getBullRideDailyPursesLeft,
   getCleanMinutesRemaining,
   getFarmAssistant,
+  getFarmWorkerProfile,
   getIllIndices,
   getIndividualAnimalFeedCost,
   getIndividualCareSets,
@@ -60,6 +61,7 @@ import {
   getUnpatrolledOwlIndices,
   getUnplayedSheepdogIndices,
   getUnshornSheepIndices,
+  getWorkerStaffingOverview,
   hasHiredWorker,
   hydrateMarketListing,
   isAnimalCleanNow,
@@ -70,7 +72,7 @@ import {
 import { CraftedWoolProductId, FarmState, ProductId } from '../game/types';
 import { BabyNurserySection } from './BabyNurserySection';
 import { CustomFarmerPortrait } from './CustomFarmerAvatar';
-import { AnimalIcon, FarmhouseIcon, FarmhandIcon, FarmWorkerIcon, ProductIcon } from './FarmIcons';
+import { AnimalIcon, FarmhouseIcon, FarmhandIcon, ProductIcon } from './FarmIcons';
 import { WoolWorkshopPanel } from './WoolWorkshopPanel';
 import duckPondBackdropImg from '../assets/images/duck_pond_backdrop_1796076269390.jpg';
 import owlBarnLoftBackdropImg from '../assets/images/owl_barn_loft_backdrop_1796076269140.jpg';
@@ -7390,23 +7392,33 @@ export const AnimalHabitatScreen: React.FC<AnimalHabitatScreenProps> = ({
 
             {(habitatType === 'sheep' || habitatType === 'horses' || habitatType === 'pigs') &&
               hasHiredWorker(state, 'shearer_farrier') &&
-              onRunFarrierPrep && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!selectedIsIll) {
-                      triggerCowBrushSweep(selectedIndex);
-                      triggerCleanSparkleBurst(selectedIndex);
-                    }
-                    onRunFarrierPrep();
-                  }}
-                  title="Clean & brush sheep, horses, and pigs and craft Horse Brushes from Pig Bristles"
-                  className="min-h-[40px] pl-1.5 pr-3 py-1 rounded-xl border border-[#7C3AED]/45 bg-[#F5F3FF] hover:bg-[#EDE9FE] text-xs sm:text-sm font-bold text-[#5B21B6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
-                >
-                  <FarmWorkerIcon workerId="shearer_farrier" className="w-6 h-6 shrink-0" />
-                  <span>Farrier Prep</span>
-                </button>
-              )}
+              onRunFarrierPrep &&
+              (() => {
+                const farrier = getFarmWorkerProfile(state, 'shearer_farrier');
+                const farrierStaff = getWorkerStaffingOverview(state).roles.shearer_farrier;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selectedIsIll) {
+                        triggerCowBrushSweep(selectedIndex);
+                        triggerCleanSparkleBurst(selectedIndex);
+                      }
+                      onRunFarrierPrep();
+                    }}
+                    title={`${farrier.name}: Clean & brush sheep, horses, and pigs and craft Horse Brushes (${farrierStaff.hired}/${farrierStaff.needed} staffed)`}
+                    className="min-h-[40px] pl-1.5 pr-3 py-1 rounded-xl border border-[#7C3AED]/45 bg-[#F5F3FF] hover:bg-[#EDE9FE] text-xs sm:text-sm font-bold text-[#5B21B6] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                  >
+                    <div className="w-6 h-7 rounded-md bg-[#F4ECDC] overflow-hidden shrink-0">
+                      <CustomFarmerPortrait farmer={farrier.avatar} className="w-6 h-7" showBackdrop={false} />
+                    </div>
+                    <span>
+                      {farrier.name}: Farrier Prep
+                      {farrierStaff.needed > 1 ? ` (${farrierStaff.hired}/${farrierStaff.needed})` : ''}
+                    </span>
+                  </button>
+                );
+              })()}
 
             {/* Hear Active Animal Sound Button right in Header */}
             {pen.count > 0 && (

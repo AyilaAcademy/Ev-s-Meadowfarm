@@ -497,11 +497,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#2B241A]/55 p-3 sm:p-6 overflow-y-auto overscroll-contain touch-pan-y">
           <form
             onSubmit={handleSubmitProfile}
-            className="w-full max-w-xl max-h-[92dvh] overflow-y-auto overscroll-contain touch-pan-y farm-scroll rounded-2xl border border-[#D5C6AA] bg-[#FBF7EE] p-5 shadow-2xl space-y-4 my-auto"
+            className={`w-full ${
+              profileModalTab === 'farmer' ? 'max-w-3xl' : 'max-w-xl'
+            } max-h-[92dvh] overflow-y-auto overscroll-contain touch-pan-y farm-scroll rounded-2xl border border-[#D5C6AA] bg-[#FBF7EE] p-5 shadow-2xl space-y-4 my-auto transition-[max-width]`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <FarmerAvatarBadge avatarId={avatarId} className="w-10 h-10 shrink-0" />
+                {profileModalTab === 'farmer' ? (
+                  <div className="w-10 h-12 rounded-xl bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden">
+                    <CustomFarmerPortrait farmer={customFarmer} className="w-10 h-12" showBackdrop={false} />
+                  </div>
+                ) : (
+                  <FarmerAvatarBadge avatarId={avatarId} className="w-10 h-10 shrink-0" />
+                )}
                 <h2 className="font-[var(--font-display)] text-xl font-bold text-[#2D5A27] truncate">
                   {editingProfileId ? 'Edit Farmer Profile' : 'Create Farmer Profile'}
                 </h2>

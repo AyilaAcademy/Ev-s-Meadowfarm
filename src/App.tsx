@@ -8,10 +8,13 @@ import {
   Gift,
   HeartPulse,
   HelpCircle,
+  Home,
+  Mail,
   Menu,
   Moon,
   PawPrint,
   Plus,
+  Settings,
   Shovel,
   Sparkles,
   Sprout,
@@ -48,7 +51,7 @@ import {
   WeatherIcon,
 } from './components/FarmModals';
 import { CustomFarmerPortrait } from './components/CustomFarmerAvatar';
-import { FarmhouseIcon, FarmWorkerIcon, ScarecrowIcon } from './components/FarmIcons';
+import { FarmhandIcon, FarmhouseIcon, FarmWorkerIcon, ScarecrowIcon } from './components/FarmIcons';
 import { HenHouseScreen } from './components/HenHouseScreen';
 import { HorseRodeoModal } from './components/HorseRodeoModal';
 import { LeaderboardModal, TradeDraftPayload } from './components/LeaderboardModal';
@@ -93,6 +96,8 @@ import {
   CROP_LIST,
   CROPS,
   FARM_DAY_DURATION_MS,
+  FARM_WORKER_MAP,
+  FARM_WORKERS,
   MAX_FIELD_COUNT,
   MAX_SCARECROWS,
   PLOTS_PER_FIELD,
@@ -133,9 +138,12 @@ import {
   getAllLocalProfileRecords,
   getClaimableFairRibbonCount,
   getCurrentRealWorldSeason,
+  getFarmAssistant,
   getFarmDayPhase,
+  getFarmWorkerProfile,
   getHiredWorkerCount,
   getLevelFromXp,
+  getMachineryDiscountRate,
   getMachineryTier,
   getNextFieldCost,
   getRankTitle,
@@ -148,6 +156,7 @@ import {
   getUnpatrolledOwlIndices,
   getUnplayedSheepdogIndices,
   getUnshornSheepIndices,
+  getWorkerStaffingOverview,
   groomHorse,
   groomPigBristles,
   hasHiredWorker,
@@ -187,6 +196,7 @@ import {
   syncElapsedFarmDay,
   syncSeasonToRealWorld,
   updateFarmAssistantProfile,
+  updateFarmWorkerProfile,
   upgradeAnimalPen,
 } from './game/engine';
 import {
@@ -243,6 +253,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<FarmTab>('fields');
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
+  const [menuDropdownOpen, setMenuDropdownOpen] = useState<boolean>(false);
   const [crewInitialTab, setCrewInitialTab] = useState<'assistant' | 'workers'>('assistant');
   const [pauseInitialEditTab, setPauseInitialEditTab] = useState<'profile' | 'farmer' | undefined>(
     undefined
@@ -266,6 +277,17 @@ export default function App() {
   const [musicEnabled, setMusicEnabled] = useState(true);
   const [sfxEnabled, setSfxEnabled] = useState(true);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!menuDropdownOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuDropdownOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [menuDropdownOpen]);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -518,8 +540,16 @@ export default function App() {
       }
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        showToast('Could not complete Google Sign-In. Please allow popups and try again.');
+      console.error('Google Sign-In error:', code, err);
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        showToast(
+          `Google Sign-In blocked: ${host} must be added to Authorized domains in Firebase Console.`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        showToast('Google Sign-In popup was blocked by your browser. Please allow popups and try again.');
+      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        showToast('Could not complete Google Sign-In. Please try again.');
       }
     } finally {
       setAuthBusy(false);
@@ -1069,6 +1099,37 @@ export default function App() {
               p.growthDays < CROPS[p.cropId].growthDays
           );
           if (!anyDryInField) {
+            const anyNeedsCompostInField =
+              nextState.compostBags > 0 &&
+              fieldPlots.some(
+                (p) =>
+                  p.stage === 'planted' &&
+                  !p.withered &&
+                  !(p.composted && p.soilHealth >= 95) &&
+                  p.cropId &&
+                  p.growthDays < CROPS[p.cropId].growthDays
+              );
+            if (anyNeedsCompostInField) {
+              nextTool = 'compost';
+            } else if (fieldPlots.some((p) => p.stage === 'tilled')) {
+              nextTool = 'plant';
+            } else if (fieldPlots.some((p) => p.stage === 'fallow' || p.withered)) {
+              nextTool = 'till';
+            }
+          }
+        } else if (toolUsed === 'compost') {
+          const anyNeedsCompostInField =
+            nextState.compostBags > 0 &&
+            fieldPlots.some(
+              (p) =>
+                (p.stage === 'tilled' ||
+                  (p.stage === 'planted' &&
+                    !p.withered &&
+                    p.cropId &&
+                    p.growthDays < CROPS[p.cropId].growthDays)) &&
+                !(p.composted && p.soilHealth >= 95)
+            );
+          if (!anyNeedsCompostInField) {
             if (fieldPlots.some((p) => p.stage === 'tilled')) {
               nextTool = 'plant';
             } else if (fieldPlots.some((p) => p.stage === 'fallow' || p.withered)) {
@@ -1201,15 +1262,70 @@ export default function App() {
         !isRipe &&
         !clickedPlot.wateredToday;
 
-      // Respect explicit Compost when the player selected Compost and has bags ready for an uncomposted plot
-      if (
-        farm.selectedTool === 'compost' &&
-        farm.compostBags > 0 &&
-        !clickedPlot.composted &&
-        (clickedPlot.stage === 'tilled' ||
-          (clickedPlot.stage === 'planted' && !clickedPlot.withered && !isRipe))
-      ) {
+      const tractorTier = getMachineryTier(farm, 'tractor');
+      const sprinklerTier = getMachineryTier(farm, 'sprinklers');
+      const harvesterTier = getMachineryTier(farm, 'harvester');
+      const targetField = Math.floor(plotIndex / PLOTS_PER_FIELD);
+      const isPlotInScope = (p: PlotState, tier: number) =>
+        tier >= 2
+          ? Math.floor(p.id / PLOTS_PER_FIELD) === targetField
+          : tier === 1
+          ? p.row === clickedPlot.row
+          : p.id === plotIndex;
+
+      // Respect explicit tool selections (especially Row/Field machinery) when eligible plots exist in scope
+      if (farm.selectedTool === 'compost') {
         executePlotAction(plotIndex, undefined, 'compost');
+        return;
+      }
+
+      if (
+        farm.selectedTool === 'till' &&
+        (clickedPlot.stage === 'fallow' ||
+          clickedPlot.withered ||
+          (tractorTier >= 1 &&
+            farm.plots.some((p) => isPlotInScope(p, tractorTier) && (p.stage === 'fallow' || p.withered))))
+      ) {
+        executePlotAction(plotIndex, undefined, 'till');
+        return;
+      }
+
+      if (farm.selectedTool === 'plant' && tractorTier >= 1) {
+        const tilledTarget =
+          clickedPlot.stage === 'tilled'
+            ? clickedPlot
+            : farm.plots.find((p) => isPlotInScope(p, tractorTier) && p.stage === 'tilled');
+        if (tilledTarget) {
+          farmAudio.playSfx('click');
+          setSeedPickerPlot(tilledTarget.id);
+          return;
+        }
+      }
+
+      if (
+        farm.selectedTool === 'water' &&
+        sprinklerTier >= 1 &&
+        farm.plots.some(
+          (p) => isPlotInScope(p, sprinklerTier) && p.stage === 'planted' && !p.withered && !p.wateredToday
+        )
+      ) {
+        executePlotAction(plotIndex, undefined, 'water');
+        return;
+      }
+
+      if (
+        farm.selectedTool === 'harvest' &&
+        harvesterTier >= 1 &&
+        farm.plots.some(
+          (p) =>
+            isPlotInScope(p, harvesterTier) &&
+            p.stage === 'planted' &&
+            Boolean(p.cropId) &&
+            !p.withered &&
+            p.growthDays >= CROPS[p.cropId!].growthDays
+        )
+      ) {
+        executePlotAction(plotIndex, undefined, 'harvest');
         return;
       }
 
@@ -1240,6 +1356,17 @@ export default function App() {
 
       if (isDryGrowing) {
         executePlotAction(plotIndex, undefined, 'water');
+        return;
+      }
+
+      if (
+        farm.compostBags > 0 &&
+        clickedPlot.stage === 'planted' &&
+        !clickedPlot.withered &&
+        !isRipe &&
+        !(clickedPlot.composted && clickedPlot.soilHealth >= 95)
+      ) {
+        executePlotAction(plotIndex, undefined, 'compost');
         return;
       }
 
@@ -1537,10 +1664,28 @@ export default function App() {
     [farm, flushFarmSave, showToast]
   );
 
-  const handleHireFarmWorker = useCallback(
-    (workerId: FarmWorkerId) => {
+  const handleSaveWorkerProfile = useCallback(
+    (workerId: FarmWorkerId, name: string, avatar: CustomFarmerAvatar, slotIndex: number = 0) => {
       if (!farm) return;
-      const outcome = hireFarmWorker(farm, workerId);
+      const outcome = updateFarmWorkerProfile(farm, workerId, name, avatar, slotIndex);
+      setFarm(outcome.state);
+      flushFarmSave(outcome.state);
+      farmAudio.playSfx('click');
+      if (outcome.message) {
+        showToast(outcome.message);
+      }
+    },
+    [farm, flushFarmSave, showToast]
+  );
+
+  const handleHireFarmWorker = useCallback(
+    (
+      workerId: FarmWorkerId,
+      customProfile?: { name?: string; avatar?: CustomFarmerAvatar },
+      slotIndex?: number
+    ) => {
+      if (!farm) return;
+      const outcome = hireFarmWorker(farm, workerId, customProfile, slotIndex);
       if (outcome.state !== farm) {
         setFarm(outcome.state);
         flushFarmSave(outcome.state);
@@ -2932,217 +3077,364 @@ export default function App() {
       onPointerDownCapture={handleRootPointerDownCapture}
       className="relative flex flex-col w-full h-dvh overflow-hidden select-none bg-[#F4EFE4]"
     >
-      {/* COMPACT IN-FLOW TOP HUD (Never overlaps playfield) */}
-      <header className="shrink-0 z-20 border-b border-[#DFD2B8] bg-[#FBF7EE] px-2.5 sm:px-4 py-1.5 text-[#2B241A]">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
-          {/* Left: Farmhouse Back-to-Fields Button, Farmer Avatar & Outfit, Season & Wallet */}
-          <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 min-w-0">
-            <button
-              type="button"
-              onClick={handleGoToFieldsFromAnywhere}
-              title={activeTab === 'fields' ? 'You are at the Fields & Farmhouse' : 'Back to Fields & Farmhouse'}
-              aria-label="Back to Fields"
-              className={`min-h-[40px] px-2 sm:px-2.5 py-1 rounded-xl border-2 inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                activeTab === 'fields'
-                  ? 'border-[#C9B99B] bg-[#F5EFE0] text-[#263A1F] hover:bg-[#ECE2CC]'
-                  : 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA] shadow-xs ring-2 ring-[#2D5A27]/20'
-              }`}
-            >
-              <FarmhouseIcon className="w-7 h-7 shrink-0" />
-              <span className="text-xs font-extrabold leading-none">
-                {activeTab === 'fields' ? 'Fields' : 'Back to Fields'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                farmAudio.playSfx('click');
-                setPauseInitialEditTab('farmer');
-                setActiveModal('pause');
-              }}
-              title={`Dress up ${farm.profile.farmerName}'s overalls, hat & cowboy boots`}
-              aria-label={`Customize ${farm.profile.farmerName}'s outfit, hat, and boots`}
-              className="min-h-[40px] pl-1 pr-2.5 py-0.5 rounded-xl border border-[#D5C6AA] bg-white hover:bg-[#F5EFE0] hover:border-[#B69F78] inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 shadow-xs"
-            >
-              <div className="w-8 h-10 rounded-lg bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden">
-                <CustomFarmerPortrait
-                  farmer={farm.profile.customFarmer}
-                  className="w-8 h-10"
-                  showBackdrop={false}
+      {/* COMPACT IN-FLOW TOP BANNER + TOP BAR (Never overlaps playfield) */}
+      <header className="shrink-0 z-30 border-b border-[#DFD2B8] bg-[#FBF7EE] text-[#2B241A]">
+        {/* TOP BANNER: Chores + Urgent Porch/Care alerts on the left, Install + Share grouped together on the right */}
+        <div className="border-b border-[#E3D7C1] bg-[#F2E9D6] px-2.5 sm:px-4 py-1">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {!farm.tutorialActive && (
+                <DailyFarmGuide
+                  variant="headerButton"
+                  state={farm}
+                  activeTab={activeTab}
+                  nowMs={nowMs}
+                  nextDayCountdown={nextDayClock?.shortLabel}
+                  onExecuteAction={handleDailyGuideAction}
+                  onClaimTodoReward={handleClaimDailyTodo}
+                  onClaimPhaseBonus={handleClaimPhaseBonus}
+                  onClaimDailyStar={handleClaimDailyStar}
                 />
-              </div>
-              <div className="text-left min-w-0">
-                <div className="font-[var(--font-display)] text-xs sm:text-sm font-bold text-[#263A1F] leading-tight truncate max-w-[110px] sm:max-w-[140px]">
-                  {farm.profile.farmerName}
-                </div>
-                <div className="text-[10px] font-bold text-[#7C5A34] leading-tight">
-                  Dress Up
-                </div>
-              </div>
-            </button>
+              )}
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-[var(--font-display)] text-sm sm:text-base font-bold text-[#263A1F] leading-tight truncate">
-                  Ev&apos;s Meadowfarm
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-[#6B5B4A]">
-                <span>
-                  {farm.season} Day {farm.day} · Yr {farm.year}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <WeatherIcon weather={farm.weather} className="w-3.5 h-3.5" />
-                  <span>{farm.weather}</span>
-                </span>
-              </div>
+              {unopenedPorchGifts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    farmAudio.playSfx('click');
+                    navigateToTab('fields');
+                    window.setTimeout(() => {
+                      if (fieldsScrollRef.current) {
+                        fieldsScrollRef.current.scrollTo({
+                          top: 0,
+                          behavior: 'smooth',
+                        });
+                      }
+                    }, 80);
+                  }}
+                  title="Open Co-Farmer Gift Box waiting on your farm porch"
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#BE185D] hover:bg-[#9D174D] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                >
+                  <Gift className="w-4 h-4 shrink-0" />
+                  <span>Porch Gift ({unopenedPorchGifts.length})</span>
+                </button>
+              )}
+
+              {illAnimalsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    farmAudio.playSfx('click');
+                    setOpenCareHut(true);
+                  }}
+                  title="Visit Cozy Animal Care Hut"
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                >
+                  <HeartPulse className="w-4 h-4 shrink-0" />
+                  <span>Care Hut ({illAnimalsCount})</span>
+                </button>
+              )}
             </div>
 
-            <div className="h-5 w-px bg-[#E3D7C1] hidden sm:block" />
-
-            <div className="flex items-center gap-3 text-xs sm:text-sm font-bold">
-              <div className="font-[var(--font-mono)] text-[#2D5A27] tabular-nums" title="Farm Coins">
-                ${farm.coins}
-              </div>
-              <div className="flex items-center gap-1 text-[#78350F] tabular-nums" title={getRankTitle(farm.level)}>
-                <Award className="w-4 h-4 text-[#D97706]" />
-                <span>Lv {farm.level}</span>
-              </div>
+            {/* Install & Share grouped together */}
+            <div
+              className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-[#E8DEC7]/80 border border-[#D7C8AC] ml-auto"
+              role="group"
+              aria-label="Install and Share App"
+            >
+              <PWAInstallButton compact />
+              <ShareAppButton compact farmName={farm.profile.farmName} />
             </div>
           </div>
+        </div>
 
-          {/* Right: To-Do, Share, Install, Sound, Next Day, Almanac & Menu */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {!farm.tutorialActive && (
-              <DailyFarmGuide
-                variant="headerButton"
-                state={farm}
-                activeTab={activeTab}
-                nowMs={nowMs}
-                nextDayCountdown={nextDayClock?.shortLabel}
-                onExecuteAction={handleDailyGuideAction}
-                onClaimTodoReward={handleClaimDailyTodo}
-                onClaimPhaseBonus={handleClaimPhaseBonus}
-                onClaimDailyStar={handleClaimDailyStar}
-              />
-            )}
+        {/* MAIN TOP BAR */}
+        <div className="px-2.5 sm:px-4 py-1.5">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
+            {/* Left: Farmhouse Back-to-Fields, Farmer Avatar, Farm Title, Wallet, Lv & Morning Countdown */}
+            <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 min-w-0">
+              <button
+                type="button"
+                onClick={handleGoToFieldsFromAnywhere}
+                title={activeTab === 'fields' ? 'You are at the Fields & Farmhouse' : 'Back to Fields & Farmhouse'}
+                aria-label="Back to Fields"
+                className={`min-h-[40px] px-2 sm:px-2.5 py-1 rounded-xl border-2 inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeTab === 'fields'
+                    ? 'border-[#C9B99B] bg-[#F5EFE0] text-[#263A1F] hover:bg-[#ECE2CC]'
+                    : 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA] shadow-xs ring-2 ring-[#2D5A27]/20'
+                }`}
+              >
+                <FarmhouseIcon className="w-7 h-7 shrink-0" />
+                <span className="text-xs font-extrabold leading-none">
+                  {activeTab === 'fields' ? 'Fields' : 'Back to Fields'}
+                </span>
+              </button>
 
-            {unopenedPorchGifts.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
                   farmAudio.playSfx('click');
-                  navigateToTab('fields');
-                  window.setTimeout(() => {
-                    if (fieldsScrollRef.current) {
-                      fieldsScrollRef.current.scrollTo({
-                        top: 0,
-                        behavior: 'smooth',
-                      });
-                    }
-                  }, 80);
+                  setPauseInitialEditTab('farmer');
+                  setActiveModal('pause');
                 }}
-                title="Open Co-Farmer Gift Box waiting on your farm porch"
-                className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#BE185D] hover:bg-[#9D174D] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                title={`Dress up ${farm.profile.farmerName}'s overalls, hat & cowboy boots`}
+                aria-label={`Customize ${farm.profile.farmerName}'s outfit, hat, and boots`}
+                className="min-h-[40px] pl-1 pr-2.5 py-0.5 rounded-xl border border-[#D5C6AA] bg-white hover:bg-[#F5EFE0] hover:border-[#B69F78] inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 shadow-xs"
               >
-                <Gift className="w-4 h-4 shrink-0" />
-                <span>Porch Gift ({unopenedPorchGifts.length})</span>
+                <div className="w-8 h-10 rounded-lg bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden">
+                  <CustomFarmerPortrait
+                    farmer={farm.profile.customFarmer}
+                    className="w-8 h-10"
+                    showBackdrop={false}
+                  />
+                </div>
+                <div className="text-left min-w-0">
+                  <div className="font-[var(--font-display)] text-xs sm:text-sm font-bold text-[#263A1F] leading-tight truncate max-w-[110px] sm:max-w-[140px]">
+                    {farm.profile.farmerName}
+                  </div>
+                  <div className="text-[10px] font-bold text-[#7C5A34] leading-tight">
+                    Dress Up
+                  </div>
+                </div>
               </button>
-            )}
 
-            {illAnimalsCount > 0 && (
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-[var(--font-display)] text-sm sm:text-base font-bold text-[#263A1F] leading-tight truncate">
+                    Ev&apos;s Meadowfarm
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-[#6B5B4A]">
+                  <span>
+                    {farm.season} Day {farm.day} · Yr {farm.year}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <WeatherIcon weather={farm.weather} className="w-3.5 h-3.5" />
+                    <span>{farm.weather}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="h-5 w-px bg-[#E3D7C1] hidden sm:block" />
+
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs sm:text-sm font-bold">
+                <div className="font-[var(--font-mono)] text-[#2D5A27] tabular-nums" title="Farm Coins">
+                  ${farm.coins}
+                </div>
+                <div className="flex items-center gap-1 text-[#78350F] tabular-nums" title={getRankTitle(farm.level)}>
+                  <Award className="w-4 h-4 text-[#D97706]" />
+                  <span>Lv {farm.level}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    farmAudio.playSfx('click');
+                    showToast(
+                      nextDayClock && dayPhaseInfo
+                        ? `${dayPhaseInfo.label} on the farm · ${dayPhaseInfo.nextPhaseLabel} in ${dayPhaseInfo.nextPhaseShortCountdown} · Sunrise in ${nextDayClock.longLabel}!`
+                        : 'A new farm morning arrives every 4 hours with a Patient Farmer Bonus!'
+                    );
+                  }}
+                  title="Morning, Afternoon & Night progress across each 4-hour farm day"
+                  className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap font-[var(--font-mono)] tabular-nums ${
+                    farm.tutorialActive && farm.tutorialStep === 4
+                      ? 'border border-[#D97706] bg-[#FEF3C7] text-[#92400E] ring-2 ring-[#F59E0B]/60'
+                      : dayPhaseInfo?.phase === 'night'
+                      ? 'border border-[#C7D2FE] bg-[#EEF2FF] text-[#312E81] hover:bg-[#E0E7FF]'
+                      : dayPhaseInfo?.phase === 'afternoon'
+                      ? 'border border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
+                      : 'border border-[#B7D4B0] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA]'
+                  }`}
+                >
+                  {dayPhaseInfo?.phase === 'night' ? (
+                    <Moon className="w-3.5 h-3.5 text-[#312E81] shrink-0" />
+                  ) : dayPhaseInfo?.phase === 'afternoon' ? (
+                    <Sunset className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
+                  ) : (
+                    <Sun className="w-3.5 h-3.5 text-[#2D5A27] shrink-0" />
+                  )}
+                  <span>{dayPhaseInfo?.label ?? 'Morning'}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{nextDayClock?.shortLabel ?? '4h 00m'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Right: Almanac & Three-Bar Dropdown Menu (with Sound controls inside) */}
+            <div className="flex items-center gap-1.5 ml-auto">
               <button
                 type="button"
                 onClick={() => {
                   farmAudio.playSfx('click');
-                  setOpenCareHut(true);
+                  setMenuDropdownOpen(false);
+                  setActiveModal('almanac');
                 }}
-                title="Visit Cozy Animal Care Hut"
-                className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                title="Seasonal Planting Almanac"
+                aria-label="Seasonal Planting Almanac"
+                className="min-h-[36px] min-w-[36px] px-2.5 py-1 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <HeartPulse className="w-4 h-4 shrink-0" />
-                <span>Care Hut ({illAnimalsCount})</span>
+                <BookOpen className="w-4 h-4 text-[#2D5A27]" />
+                <span className="hidden sm:inline">Almanac</span>
               </button>
-            )}
 
-            <ShareAppButton compact farmName={farm.profile.farmName} />
-            <PWAInstallButton compact />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    farmAudio.playSfx('click');
+                    setMenuDropdownOpen((prev) => !prev);
+                  }}
+                  aria-label="Farm Menu"
+                  aria-expanded={menuDropdownOpen}
+                  aria-haspopup="menu"
+                  className={`min-h-[36px] min-w-[36px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                    menuDropdownOpen
+                      ? 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24]'
+                      : 'border-[#D5C6AA] bg-white text-[#2B241A] hover:bg-[#F3EBD8]'
+                  }`}
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
 
-            <button
-              type="button"
-              onClick={handleToggleMusic}
-              title={musicEnabled ? 'Mute Farm Sound' : 'Play Farm Sound'}
-              aria-label={musicEnabled ? 'Mute Sound' : 'Play Sound'}
-              className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              {musicEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
-              )}
-              <span className="hidden sm:inline">{musicEnabled ? 'Sound' : 'Muted'}</span>
-            </button>
+                {menuDropdownOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setMenuDropdownOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      role="menu"
+                      aria-label="Farm Menu Options"
+                      className="absolute right-0 top-full mt-1.5 z-40 w-60 rounded-2xl border-2 border-[#D4C5AA] bg-[#FBF7EE] shadow-xl overflow-hidden text-[#2B241A]"
+                    >
+                      <div className="px-3 py-2 bg-[#F3EBD8] border-b border-[#E3D7C1] text-[11px] font-extrabold uppercase tracking-wide text-[#6B5B4A]">
+                        Sound &amp; Menu
+                      </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                farmAudio.playSfx('click');
-                showToast(
-                  nextDayClock && dayPhaseInfo
-                    ? `${dayPhaseInfo.label} on the farm · ${dayPhaseInfo.nextPhaseLabel} in ${dayPhaseInfo.nextPhaseShortCountdown} · Sunrise in ${nextDayClock.longLabel}!`
-                    : 'A new farm morning arrives every 4 hours with a Patient Farmer Bonus!'
-                );
-              }}
-              title="Morning, Afternoon & Night progress across each 4-hour farm day"
-              className={`min-h-[36px] px-2.5 sm:px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap font-[var(--font-mono)] tabular-nums ${
-                farm.tutorialActive && farm.tutorialStep === 4
-                  ? 'border border-[#D97706] bg-[#FEF3C7] text-[#92400E] ring-2 ring-[#F59E0B]/60'
-                  : dayPhaseInfo?.phase === 'night'
-                  ? 'border border-[#C7D2FE] bg-[#EEF2FF] text-[#312E81] hover:bg-[#E0E7FF]'
-                  : dayPhaseInfo?.phase === 'afternoon'
-                  ? 'border border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
-                  : 'border border-[#B7D4B0] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA]'
-              }`}
-            >
-              {dayPhaseInfo?.phase === 'night' ? (
-                <Moon className="w-3.5 h-3.5 text-[#312E81] shrink-0" />
-              ) : dayPhaseInfo?.phase === 'afternoon' ? (
-                <Sunset className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
-              ) : (
-                <Sun className="w-3.5 h-3.5 text-[#2D5A27] shrink-0" />
-              )}
-              <span className="hidden sm:inline">{dayPhaseInfo?.label ?? 'Morning'} ·</span>
-              <span>{nextDayClock?.shortLabel ?? '4h 00m'}</span>
-            </button>
+                      <div className="p-1.5 space-y-1 border-b border-[#E7DCC7]">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleToggleMusic}
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            {musicEnabled ? (
+                              <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                            ) : (
+                              <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
+                            )}
+                            <span>Farm Music</span>
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
+                              musicEnabled
+                                ? 'bg-[#ECF8E9] text-[#1E4E24] border border-[#B7D4B0]'
+                                : 'bg-[#F5EFE0] text-[#7A6A55] border border-[#D8CCB4]'
+                            }`}
+                          >
+                            {musicEnabled ? 'On' : 'Muted'}
+                          </span>
+                        </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                farmAudio.playSfx('click');
-                setActiveModal('almanac');
-              }}
-              title="Seasonal Planting Almanac"
-              aria-label="Seasonal Planting Almanac"
-              className="min-h-[36px] min-w-[36px] px-2 py-1 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <BookOpen className="w-4 h-4 text-[#2D5A27]" />
-              <span className="hidden lg:inline">Almanac</span>
-            </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleToggleSfx}
+                          className="w-full min-h-[40px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center justify-between gap-2 text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            {sfxEnabled ? (
+                              <Volume2 className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                            ) : (
+                              <VolumeX className="w-4 h-4 text-[#8C6E52] shrink-0" />
+                            )}
+                            <span>Sound Effects</span>
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
+                              sfxEnabled
+                                ? 'bg-[#ECF8E9] text-[#1E4E24] border border-[#B7D4B0]'
+                                : 'bg-[#F5EFE0] text-[#7A6A55] border border-[#D8CCB4]'
+                            }`}
+                          >
+                            {sfxEnabled ? 'On' : 'Off'}
+                          </span>
+                        </button>
+                      </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                farmAudio.playSfx('click');
-                setPauseInitialEditTab(undefined);
-                setActiveModal('pause');
-              }}
-              aria-label="Pause Menu"
-              className="min-h-[36px] min-w-[36px] rounded-xl border border-[#D5C6AA] bg-white text-[#2B241A] hover:bg-[#F3EBD8] flex items-center justify-center cursor-pointer"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
+                      <div className="p-1.5 space-y-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            farmAudio.playSfx('click');
+                            setMenuDropdownOpen(false);
+                            setPauseInitialEditTab('farmer');
+                            setActiveModal('pause');
+                          }}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
+                        >
+                          <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
+                          <span>Dress Up &amp; Profile</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            farmAudio.playSfx('click');
+                            setMenuDropdownOpen(false);
+                            setPauseInitialEditTab(undefined);
+                            setActiveModal('pause');
+                          }}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
+                        >
+                          <Settings className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                          <span>Pause &amp; Cloud Save</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            farmAudio.playSfx('click');
+                            setMenuDropdownOpen(false);
+                            setActiveModal('contact');
+                          }}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#F2E9D6] flex items-center gap-2 text-xs font-bold text-left cursor-pointer transition-colors"
+                        >
+                          <Mail className="w-4 h-4 text-[#6B5B4A] shrink-0" />
+                          <span>Contact Us</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            farmAudio.playSfx('click');
+                            setMenuDropdownOpen(false);
+                            flushFarmSave(farm);
+                            refreshProfiles();
+                            setFieldUndoStack([]);
+                            tabHistoryRef.current = [];
+                            setPauseInitialEditTab(undefined);
+                            setActiveModal('none');
+                            setScreen('TITLE');
+                          }}
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl hover:bg-[#FEE2E2]/70 flex items-center gap-2 text-xs font-bold text-[#991B1B] text-left cursor-pointer transition-colors"
+                        >
+                          <Home className="w-4 h-4 shrink-0" />
+                          <span>Switch Farm / Title</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -3251,6 +3543,11 @@ export default function App() {
                 const missingScarecrows = Math.max(0, scCov.needed - scCov.owned);
                 const scarecrowMaxed = scCov.owned >= MAX_SCARECROWS;
                 const canAffordScarecrow = farm.coins >= SCARECROW_COST;
+                const assistant = getFarmAssistant(farm);
+                const staffing = getWorkerStaffingOverview(farm);
+                const totalCrewHired = getHiredWorkerCount(farm);
+                const totalCrewSlots = 1 + staffing.totalNeededSpecialists;
+                const discountPct = Math.round(getMachineryDiscountRate(farm) * 100);
                 return (
                   <div className="shrink-0 px-3 sm:px-5 py-3 border-t border-[#3F6B2E]/30 bg-[#FBF7EE]/95 space-y-2.5">
                     {/* Field Scarecrows Protection Status & Quick Buy */}
@@ -3309,6 +3606,99 @@ export default function App() {
                       )}
                     </div>
 
+                    {/* Farm Workers & Barn Crew Quick Access right below Scarecrows (scaled by farm size) */}
+                    {(() => {
+                      const featuredWorkers = FARM_WORKERS.filter(
+                        (w) => hasHiredWorker(farm, w.id) || Boolean(farm.workerProfiles?.[w.id])
+                      ).slice(0, 4);
+                      const previewWorkers =
+                        featuredWorkers.length > 0 ? featuredWorkers : FARM_WORKERS.slice(0, 3);
+                      const missingSummary = staffing.missingRoles
+                        .slice(0, 3)
+                        .map((r) => `+${r.missing} ${FARM_WORKER_MAP[r.workerId].roleLabel} (${r.zoneLabel})`)
+                        .join(' · ');
+                      const extraMissing = Math.max(0, staffing.missingRoles.length - 3);
+                      const needsStaffing = staffing.totalMissingSpecialists > 0;
+                      return (
+                        <div
+                          className={`max-w-4xl mx-auto rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+                            !needsStaffing
+                              ? 'border-[#8CB883] bg-[#EDF7EA]'
+                              : 'border-[#D97706]/55 bg-[#FFFBEB]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex items-center -space-x-1.5 shrink-0">
+                              {assistant.tier > 0 ? (
+                                <div className="w-8 h-9 rounded-lg bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center overflow-hidden shadow-xs">
+                                  <CustomFarmerPortrait
+                                    farmer={assistant.avatar}
+                                    className="w-8 h-9"
+                                    showBackdrop={false}
+                                  />
+                                </div>
+                              ) : (
+                                <FarmhandIcon className="w-7 h-7 shrink-0" />
+                              )}
+                              {previewWorkers.map((w) => {
+                                const wp = getFarmWorkerProfile(farm, w.id);
+                                return (
+                                  <div
+                                    key={w.id}
+                                    title={`${wp.name} · ${w.roleLabel}`}
+                                    className="w-8 h-9 rounded-lg bg-[#F4ECDC] border border-[#D5C6AA] flex items-center justify-center overflow-hidden shadow-xs"
+                                  >
+                                    <CustomFarmerPortrait
+                                      farmer={wp.avatar}
+                                      className="w-8 h-9"
+                                      showBackdrop={false}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-bold text-[#263A1F] font-[var(--font-display)] flex flex-wrap items-center gap-1.5">
+                                <span>Farm Workers &amp; Crew</span>
+                                <span className="font-[var(--font-mono)] text-[11px] font-semibold text-[#6B5B4A] tabular-nums">
+                                  ({totalCrewHired}/{totalCrewSlots} Staffed · {staffing.fieldCount} Fields · {staffing.totalAnimals} Animals
+                                  {discountPct > 0 ? ` · ${discountPct}% Machinery Off` : ''})
+                                </span>
+                              </div>
+                              <p
+                                className={`text-[11px] font-semibold ${
+                                  needsStaffing ? 'text-[#B45309]' : 'text-[#2D5A27]'
+                                }`}
+                              >
+                                {needsStaffing
+                                  ? `Need for farm size: ${missingSummary}${
+                                      extraMissing > 0 ? ` (+${extraMissing} more areas)` : ''
+                                    }`
+                                  : `All farm areas are staffed for your ${staffing.fieldCount} fields & ${staffing.totalAnimals} animals!`}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => openFarmCrewModal('workers')}
+                            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shadow-xs ${
+                              needsStaffing
+                                ? 'bg-[#D97706] hover:bg-[#B45309] text-white'
+                                : 'bg-white hover:bg-[#EFE6D4] border border-[#2D5A27]/40 text-[#263A1F]'
+                            }`}
+                          >
+                            <Users className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {needsStaffing
+                                ? `Staff Crew (${totalCrewHired}/${totalCrewSlots})`
+                                : 'Manage Workers'}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     {/* Add More Plots Control */}
                     <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
                       <div className="min-w-0">
@@ -3364,7 +3754,7 @@ export default function App() {
                           : tractorTier === 1
                           ? 'Row Tractor Till'
                           : 'Till',
-                      icon: Shovel,
+                      icon: tractorTier >= 1 ? Tractor : Shovel,
                       hintStep: 0,
                     },
                     {
@@ -3375,7 +3765,7 @@ export default function App() {
                           : tractorTier === 1
                           ? 'Row Tractor Plant'
                           : 'Plant',
-                      icon: Sprout,
+                      icon: tractorTier >= 1 ? Tractor : Sprout,
                       hintStep: 1,
                     },
                     {
@@ -3565,6 +3955,51 @@ export default function App() {
                     const crewCount = getHiredWorkerCount(farm);
                     return (
                       <>
+                        {(() => {
+                          const tractorTier = getMachineryTier(farm, 'tractor');
+                          const firstUntilled =
+                            untilledCount > 0
+                              ? farm.plots.find((p) => p.stage === 'fallow' || p.withered)
+                              : undefined;
+                          if (
+                            tractorTier >= 1 &&
+                            firstUntilled &&
+                            (farm.selectedTool === 'till' || !hasHiredWorker(farm, 'equipment_operator'))
+                          ) {
+                            const targetFieldIdx = Math.floor(firstUntilled.id / PLOTS_PER_FIELD);
+                            const countInScope =
+                              tractorTier >= 2
+                                ? farm.plots.filter(
+                                    (p) =>
+                                      Math.floor(p.id / PLOTS_PER_FIELD) === targetFieldIdx &&
+                                      (p.stage === 'fallow' || p.withered)
+                                  ).length
+                                : farm.plots.filter(
+                                    (p) =>
+                                      p.row === firstUntilled.row && (p.stage === 'fallow' || p.withered)
+                                  ).length;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => executePlotAction(firstUntilled.id, undefined, 'till')}
+                                title={
+                                  tractorTier >= 2
+                                    ? `Field Tractor: till Field ${targetFieldIdx + 1} in 1 click`
+                                    : `Row Tractor: till Row ${firstUntilled.row + 1} in 1 click`
+                                }
+                                className="min-h-[26px] px-2 py-0.5 rounded-lg bg-[#2D5A27] hover:bg-[#23481E] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shadow-xs"
+                              >
+                                <Tractor className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {tractorTier >= 2
+                                    ? `Till Field ${targetFieldIdx + 1} (${countInScope})`
+                                    : `Till Row ${firstUntilled.row + 1} (${countInScope})`}
+                                </span>
+                              </button>
+                            );
+                          }
+                          return null;
+                        })()}
                         {hasHiredWorker(farm, 'equipment_operator') && untilledCount > 0 && (
                           <button
                             type="button"
@@ -3601,11 +4036,18 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => openFarmCrewModal('workers')}
-                          title="Hire specialist Farm Crew workers for fields, barns, vet care, and market"
-                          className="shrink-0 min-h-[26px] px-2 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#D97706]/50 text-[#92400E] text-[11px] font-bold hover:bg-[#FEF3C7] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          title="Staff specialist Farm Crew workers based on your farm size"
+                          className="shrink-0 min-h-[26px] px-2 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#D97706]/50 text-[#92400E] text-[11px] font-bold hover:bg-[#FEF3C7] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap tabular-nums"
                         >
                           <Users className="w-3 h-3 text-[#B45309] shrink-0" />
-                          <span>{crewCount > 0 ? `Crew (${crewCount})` : 'Hire Crew'}</span>
+                          <span>
+                            {(() => {
+                              const neededCrew = 1 + getWorkerStaffingOverview(farm).totalNeededSpecialists;
+                              return crewCount > 0
+                                ? `Crew (${crewCount}/${neededCrew})`
+                                : `Hire Crew (${neededCrew})`;
+                            })()}
+                          </span>
                         </button>
                       </>
                     );
@@ -3702,7 +4144,6 @@ export default function App() {
             asScreen
             state={farm}
             onBuy={handleBuyMachinery}
-            onOpenAssistant={() => openFarmCrewModal('workers')}
           />
         )}
 
@@ -3883,6 +4324,7 @@ export default function App() {
           initialTab={crewInitialTab}
           onHireOrUpgrade={handleHireOrUpgradeAssistant}
           onSaveLook={handleSaveAssistantLook}
+          onSaveWorkerProfile={handleSaveWorkerProfile}
           onHireWorker={handleHireFarmWorker}
           onRunWorker={handleRunFarmWorker}
           onClose={() => setActiveModal('none')}

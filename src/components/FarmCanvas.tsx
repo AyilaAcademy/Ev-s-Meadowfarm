@@ -4609,6 +4609,70 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
         }
 
+        // Parked Row / Field Tractor on the meadow path above Field 1 when owned
+        if (s.machinery.tractor && layout.fieldBoxes.length > 0) {
+          const tractorTier = s.machineryTiers?.tractor ?? 1;
+          const isFieldTractor = tractorTier >= 2;
+          const tx = Math.min(layout.barnBox.x - 54, Math.max(46, layout.fieldBoxes[0].x + 34));
+          const ty = Math.max(24, layout.horizonY - 4);
+          const idleBob = Math.sin(elapsed * 5.5) * 0.45;
+          ctx.save();
+          ctx.translate(tx, ty + idleBob);
+          // Ground shadow
+          ctx.fillStyle = 'rgba(28, 25, 23, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(0, 11, isFieldTractor ? 25 : 19, 4.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Stage 2 Field Tractor rear cultivator hitch
+          if (isFieldTractor) {
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-16, 4);
+            ctx.lineTo(-27, 4);
+            ctx.moveTo(-27, -2);
+            ctx.lineTo(-27, 9);
+            ctx.stroke();
+            ctx.fillStyle = '#64748B';
+            ctx.fillRect(-30, -3, 5, 13);
+          }
+          // Exhaust pipe + puff
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(10, -17, 3, 9);
+          // Tractor body (Rich green with gold stripe for Stage 2 Field Tractor, classic red for Stage 1)
+          ctx.fillStyle = isFieldTractor ? '#15803D' : '#DC2626';
+          ctx.strokeStyle = isFieldTractor ? '#052E16' : '#7F1D1D';
+          ctx.lineWidth = 1.1;
+          roundRect(ctx, -17, -10, 32, 17, 4);
+          ctx.fill();
+          ctx.stroke();
+          if (isFieldTractor) {
+            ctx.fillStyle = '#FACC15';
+            ctx.fillRect(-15, -3, 28, 2.5);
+          }
+          // Cab roof & window
+          ctx.fillStyle = '#FBF7EE';
+          ctx.strokeStyle = '#4A3623';
+          ctx.lineWidth = 1;
+          roundRect(ctx, -13, -20, 15, 11, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#BAE6FD';
+          ctx.fillRect(-10.5, -17.8, 10, 6.5);
+          // Rear & front wheels
+          ctx.fillStyle = '#1C1917';
+          ctx.beginPath();
+          ctx.arc(-9, 8, 7.8, 0, Math.PI * 2);
+          ctx.arc(11, 9.5, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(-9, 8, 3.4, 0, Math.PI * 2);
+          ctx.arc(11, 9.5, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         // Solar Greenhouse Dome shimmer over each cropland field when unlocked
         if (s.machinery.greenhouse) {
           ctx.save();

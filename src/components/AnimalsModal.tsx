@@ -6,6 +6,7 @@ import {
   getBarnyardAutoCareNeeds,
   getFarmAssistant,
   getHiredWorkerCount,
+  getWorkerStaffingOverview,
 } from '../game/engine';
 import { AnimalProductId, AnimalType, CanvasEffectEvent, FarmDayPhase, FarmState } from '../game/types';
 import { CustomFarmerPortrait } from './CustomFarmerAvatar';
@@ -112,6 +113,7 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
   const totalAnimalGoods = ANIMAL_PRODUCT_IDS.reduce((sum, id) => sum + (state.barn[id] || 0), 0);
   const assistant = getFarmAssistant(state);
   const totalCrewHired = getHiredWorkerCount(state);
+  const totalCrewNeeded = 1 + getWorkerStaffingOverview(state).totalNeededSpecialists;
   const barnyardNeeds =
     assistant.tier >= 2 ? getBarnyardAutoCareNeeds(state, nowMs) : null;
   const lockedSpec = lockedPenModal ? ANIMAL_SPECS[lockedPenModal] : null;
@@ -222,14 +224,18 @@ export const AnimalsModal: React.FC<AnimalsModalProps> = ({
                       <CustomFarmerPortrait farmer={assistant.avatar} className="w-6 h-7" showBackdrop={false} />
                     </div>
                     <span>
-                      {assistant.tier === 1 ? `${assistant.name} · Crew (${totalCrewHired})` : `${assistant.name} · Crew (${totalCrewHired})`}
+                      {assistant.name} · Crew ({totalCrewHired}/{totalCrewNeeded})
                     </span>
                     <Pencil className="w-3 h-3 text-[#7C5A34] shrink-0" />
                   </>
                 ) : (
                   <>
                     <FarmhandIcon className="w-6 h-6 shrink-0" />
-                    <span>{totalCrewHired > 0 ? `Farm Crew (${totalCrewHired})` : 'Hire Farm Crew'}</span>
+                    <span>
+                      {totalCrewHired > 0
+                        ? `Farm Crew (${totalCrewHired}/${totalCrewNeeded})`
+                        : `Hire Crew (${totalCrewNeeded})`}
+                    </span>
                   </>
                 )}
               </button>

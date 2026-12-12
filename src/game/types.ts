@@ -427,9 +427,33 @@ export type FarmerHairStyle =
   | 'braids'
   | 'afro'
   | 'bob'
+  | 'spiky'
+  | 'longWavy'
+  | 'spaceBuns'
+  | 'sidePart'
   | 'bald';
-export type FarmerHairColor = 'espresso' | 'chestnut' | 'honey' | 'auburn' | 'black' | 'silver';
-export type FarmerFaceStyle = 'smile' | 'cheerful' | 'rosy' | 'freckles' | 'glasses' | 'wink';
+export type FarmerHairColor =
+  | 'espresso'
+  | 'chestnut'
+  | 'honey'
+  | 'blonde'
+  | 'ginger'
+  | 'auburn'
+  | 'black'
+  | 'silver'
+  | 'rosePink'
+  | 'skyBlue';
+export type FarmerFaceStyle =
+  | 'smile'
+  | 'cheerful'
+  | 'rosy'
+  | 'freckles'
+  | 'glasses'
+  | 'sunglasses'
+  | 'wink'
+  | 'starry'
+  | 'mustache'
+  | 'blushSmile';
 export type FarmerOutfitStyle =
   | 'overalls'
   | 'plaidOveralls'
@@ -439,14 +463,32 @@ export type FarmerOutfitStyle =
   | 'cowboyFringe'
   | 'cowgirlSkirt'
   | 'sheriffDuster'
-  | 'rodeoChaps';
+  | 'rodeoChaps'
+  | 'harvestUniform'
+  | 'mechanicGear'
+  | 'vetScrubs'
+  | 'irrigationGear'
+  | 'marketApron'
+  | 'shearerGear'
+  | 'beeKeeper'
+  | 'gardenHoodie'
+  | 'barnRaincoat'
+  | 'fairChampion'
+  | 'scarecrowPatch'
+  | 'rodeoStar';
 export type FarmerOutfitColor =
   | 'denim'
   | 'forest'
   | 'barnRed'
   | 'sunflower'
   | 'lavender'
-  | 'berry';
+  | 'berry'
+  | 'teal'
+  | 'slate'
+  | 'coral'
+  | 'gold'
+  | 'mint'
+  | 'sky';
 export type FarmerHatStyle =
   | 'straw'
   | 'cowboy'
@@ -455,6 +497,16 @@ export type FarmerHatStyle =
   | 'sunbonnet'
   | 'cap'
   | 'flowerCrown'
+  | 'safariHat'
+  | 'hardHat'
+  | 'vetCap'
+  | 'bandana'
+  | 'beanie'
+  | 'beekeeperVeil'
+  | 'championCrown'
+  | 'beret'
+  | 'bucketHat'
+  | 'visor'
   | 'none';
 export type FarmerBootsStyle =
   | 'mudBoots'
@@ -462,7 +514,28 @@ export type FarmerBootsStyle =
   | 'pinkCowboyBoots'
   | 'blackCowboyBoots'
   | 'rainBoots'
-  | 'workBoots';
+  | 'workBoots'
+  | 'tealRainBoots'
+  | 'goldSpurs'
+  | 'farmSneakers'
+  | 'berryWellies';
+export type FarmerGearId =
+  | 'none'
+  | 'basket'
+  | 'wateringCan'
+  | 'wrench'
+  | 'stethoscope'
+  | 'shears'
+  | 'crate'
+  | 'pitchfork'
+  | 'lantern'
+  | 'guitar'
+  | 'lasso'
+  | 'honeyJar'
+  | 'carrotBunch'
+  | 'camera'
+  | 'pieBasket'
+  | 'trophy';
 
 export interface CustomFarmerAvatar {
   skinTone: FarmerSkinTone;
@@ -474,6 +547,7 @@ export interface CustomFarmerAvatar {
   outfitColor: FarmerOutfitColor;
   hatStyle: FarmerHatStyle;
   bootsStyle: FarmerBootsStyle;
+  gear?: FarmerGearId;
 }
 
 export interface FarmerProfile {
@@ -526,6 +600,41 @@ export type FarmWorkerId =
   | 'farm_vet'
   | 'shearer_farrier'
   | 'equipment_operator';
+
+export interface FarmWorkerProfile {
+  name: string;
+  avatar: CustomFarmerAvatar;
+}
+
+export type WorkerZoneId = 'fields' | 'barnyard' | 'market';
+
+export interface WorkerRoleStaffing {
+  workerId: FarmWorkerId;
+  zone: WorkerZoneId;
+  zoneLabel: string;
+  hired: number;
+  needed: number;
+  missing: number;
+  capacityPerWorker: number;
+  capacityUnit: string;
+  currentLoad: number;
+  sizeSummary: string;
+  nextHireCost: number;
+  roster: FarmWorkerProfile[];
+}
+
+export interface FarmStaffingOverview {
+  fieldCount: number;
+  plotCount: number;
+  unlockedPens: number;
+  totalAnimals: number;
+  groomableAnimals: number;
+  totalHiredSpecialists: number;
+  totalNeededSpecialists: number;
+  totalMissingSpecialists: number;
+  roles: Record<FarmWorkerId, WorkerRoleStaffing>;
+  missingRoles: WorkerRoleStaffing[];
+}
 
 export interface FarmWorkerSpec {
   id: FarmWorkerId;
@@ -595,6 +704,9 @@ export interface FarmState {
   seasonalFairEntries?: SeasonalFairEntry[];
   farmAssistant?: FarmAssistantState;
   hiredWorkers?: Partial<Record<FarmWorkerId, boolean>>;
+  workerProfiles?: Partial<Record<FarmWorkerId, FarmWorkerProfile>>;
+  workerCounts?: Partial<Record<FarmWorkerId, number>>;
+  workerRosters?: Partial<Record<FarmWorkerId, FarmWorkerProfile[]>>;
   tutorialActive: boolean;
   tutorialStep: number; // 0..7 active, 8 completed
   lastReport: DailyReport | null;

@@ -28,9 +28,12 @@ import {
   getAnimalSellPrice,
   getClaimableFairRibbonCount,
   getDemandLabel,
+  getFarmWorkerProfile,
+  getMarketSaleBonusRate,
   getPenMaxCount,
   getScarecrowCoverage,
   getSupplyLabel,
+  getWorkerStaffingOverview,
   hasHiredWorker,
   hydrateMarketListing,
   STORE_COMPOST_BAG_COST,
@@ -45,9 +48,10 @@ import {
   SaleLesson,
   SeasonalFairEntry,
 } from '../game/types';
+import { CustomFarmerPortrait } from './CustomFarmerAvatar';
 import { FairAwardsModal } from './FairAwardsModal';
 import { FarmBalancePanel } from './FarmBalancePanel';
-import { AnimalIcon, FarmWorkerIcon, ProductIcon, ScarecrowIcon } from './FarmIcons';
+import { AnimalIcon, ProductIcon, ScarecrowIcon } from './FarmIcons';
 import { SupplyDemandModal } from './SupplyDemandModal';
 import { WoolWorkshopPanel } from './WoolWorkshopPanel';
 
@@ -176,6 +180,8 @@ export const MarketModal: React.FC<MarketModalProps> = ({
 
   const claimableFairRibbons = getClaimableFairRibbonCount(state);
   const hasMarketHelper = hasHiredWorker(state, 'market_helper');
+  const marketHelperStaff = getWorkerStaffingOverview(state).roles.market_helper;
+  const marketBonusPct = Math.round(getMarketSaleBonusRate(state) * 100);
   const totalAnimalGoods = BARNYARD_PRODUCT_ORDER.reduce((sum, id) => sum + (state.barn[id] || 0), 0);
 
   const highlightedQty = highlightProduct ? state.barn[highlightProduct] || 0 : 0;
@@ -616,16 +622,33 @@ export const MarketModal: React.FC<MarketModalProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl border border-[#DFD2B8] bg-white flex items-center justify-center shrink-0">
-                      <FarmWorkerIcon workerId="market_helper" className="w-8 h-8" />
+                    <div className="flex items-center -space-x-1.5 shrink-0">
+                      {marketHelperStaff.roster
+                        .slice(0, Math.max(1, marketHelperStaff.hired))
+                        .map((mp, idx) => (
+                          <div
+                            key={idx}
+                            className="w-10 h-11 rounded-xl border border-[#DFD2B8] bg-[#F4ECDC] flex items-center justify-center shrink-0 overflow-hidden"
+                          >
+                            <CustomFarmerPortrait
+                              farmer={mp.avatar}
+                              className="w-10 h-11"
+                              showBackdrop={false}
+                            />
+                          </div>
+                        ))}
                     </div>
                     <div className="min-w-0">
                       <div className="font-[var(--font-display)] text-sm font-bold text-[#263A1F] leading-tight">
-                        Market &amp; Delivery Helper
+                        {getFarmWorkerProfile(state, 'market_helper').name} · Market Helpers ({marketHelperStaff.hired}/{marketHelperStaff.needed})
                       </div>
                       <p className="text-xs font-semibold text-[#4A3D2C]">
                         {hasMarketHelper
-                          ? '+12% sale bonus active on every product sold!'
+                          ? `+${marketBonusPct}% sale bonus active on every product sold!${
+                              marketHelperStaff.missing > 0
+                                ? ` Hire +${marketHelperStaff.missing} more for your farm size to boost bonus further.`
+                                : ''
+                            }`
                           : 'Hire in Farm Crew for +12% extra coins per sale & 1-tap barnyard delivery.'}
                       </p>
                     </div>
@@ -641,10 +664,10 @@ export const MarketModal: React.FC<MarketModalProps> = ({
                         }}
                         className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#2D5A27] hover:bg-[#23481E] text-xs font-bold text-white cursor-pointer whitespace-nowrap shadow-xs"
                       >
-                        Deliver Animal Goods ({totalAnimalGoods} · +12%)
+                        Deliver Animal Goods ({totalAnimalGoods} · +{marketBonusPct}%)
                       </button>
                     )}
-                    {!hasMarketHelper && onOpenCrew && (
+                    {marketHelperStaff.missing > 0 && onOpenCrew && (
                       <button
                         type="button"
                         onClick={() => {
@@ -653,7 +676,7 @@ export const MarketModal: React.FC<MarketModalProps> = ({
                         }}
                         className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#D97706]/60 bg-[#FFFBEB] hover:bg-[#FEF3C7] text-xs font-bold text-[#92400E] cursor-pointer whitespace-nowrap shadow-xs"
                       >
-                        Hire Market Helper
+                        {hasMarketHelper ? `Hire Helper #${marketHelperStaff.hired + 1}` : 'Hire Market Helper'}
                       </button>
                     )}
                   </div>
@@ -806,9 +829,15 @@ export const MarketModal: React.FC<MarketModalProps> = ({
                             </div>
                             <button
                               type="button"
-                              disabled={atMax || state.coins < SCARECROW_COST}
+                              disabled={atMax}
                               onClick={onBuyScarecrow}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-xs font-bold text-white cursor-pointer disabled:opacity-45 whitespace-nowrap shrink-0"
+                              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                                atMax
+                                  ? 'bg-[#EFE6D4] border border-[#C9B38A] text-[#6B5B4A] opacity-60 cursor-not-allowed'
+                                  : state.coins < SCARECROW_COST
+                                  ? 'bg-[#EFE6D4] border border-[#C9B38A] text-[#6B5B4A] hover:bg-[#E7DBC4] cursor-pointer'
+                                  : 'bg-[#B45309] hover:bg-[#92400E] text-white cursor-pointer'
+                              }`}
                             >
                               {atMax ? `Max (${MAX_SCARECROWS})` : `Buy Scarecrow ($${SCARECROW_COST})`}
                             </button>

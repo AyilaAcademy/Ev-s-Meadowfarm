@@ -7,7 +7,9 @@ import {
   COW_NAMES,
   CROPS,
   DEFAULT_NEIGHBORS,
+  DEFAULT_WORKER_PROFILES,
   DUCK_NAMES,
+  EXTRA_WORKER_PROFILES,
   FARM_DAY_DURATION_MS,
   FARM_WORKER_MAP,
   FARM_WORKERS,
@@ -54,8 +56,10 @@ import {
   FarmDayPhase,
   FARMER_AVATAR_IDS,
   FarmerProfile,
+  FarmStaffingOverview,
   FarmState,
   FarmWorkerId,
+  FarmWorkerProfile,
   IllAnimalEntry,
   LeaderboardEntry,
   MachineryId,
@@ -74,6 +78,8 @@ import {
   SeasonalFairEntry,
   SeasonalFairRibbonKind,
   Weather,
+  WorkerRoleStaffing,
+  WorkerZoneId,
 } from './types';
 
 export const HEALTH_ILL_THRESHOLD = 40;
@@ -3941,56 +3947,406 @@ export function runWholeBarnyardAutoCare(
 }
 
 /* ============================================================================
- * SPECIALIST FARM WORKERS (Field Hand, Irrigation Tech, Mechanic, Farrier, Vet, Market Helper)
+ * SPECIALIST FARM WORKERS (Size-Scaled Staffing, Multi-Slot Rosters & Actions)
  * ========================================================================== */
+const WORKER_ROLE_ZONE: Record<FarmWorkerId, { zone: WorkerZoneId; zoneLabel: string }> = {
+  field_hand: { zone: 'fields', zoneLabel: 'Crop Fields' },
+  irrigation_tech: { zone: 'fields', zoneLabel: 'Crop Fields' },
+  equipment_operator: { zone: 'fields', zoneLabel: 'Crop Fields & Machinery' },
+  shearer_farrier: { zone: 'barnyard', zoneLabel: 'Sheep, Horse & Pig Pens' },
+  farm_vet: { zone: 'barnyard', zoneLabel: 'Care Hut & Pastures' },
+  market_helper: { zone: 'market', zoneLabel: 'Market & Wagons' },
+};
+
+export function getDefaultWorkerProfileForSlot(
+  workerId: FarmWorkerId,
+  slotIndex: number = 0
+): FarmWorkerProfile {
+  const base = DEFAULT_WORKER_PROFILES[workerId];
+  if (slotIndex <= 0) {
+    return { name: base.name, avatar: { ...base.avatar } };
+  }
+  const extras = EXTRA_WORKER_PROFILES[workerId] ?? [];
+  const chosen = extras[slotIndex - 1];
+  if (chosen) {
+    return { name: chosen.name, avatar: { ...chosen.avatar } };
+  }
+  return {
+    name: `${base.name} #${slotIndex + 1}`,
+    avatar: { ...base.avatar },
+  };
+}
+
+export function getHiredWorkerCountForRole(
+  state: Pick<FarmState, 'hiredWorkers' | 'workerCounts'>,
+  workerId: FarmWorkerId
+): number {
+  const rawCount = state.workerCounts?.[workerId];
+  const numericCount =
+    typeof rawCount === 'number' && Number.isFinite(rawCount) ? Math.max(0, Math.floor(rawCount)) : 0;
+  return Math.max(numericCount, state.hiredWorkers?.[workerId] ? 1 : 0);
+}
+
 export function hasHiredWorker(
-  state: Pick<FarmState, 'hiredWorkers'>,
+  state: Pick<FarmState, 'hiredWorkers' | 'workerCounts'>,
   workerId: FarmWorkerId
 ): boolean {
-  return Boolean(state.hiredWorkers?.[workerId]);
+  return getHiredWorkerCountForRole(state, workerId) > 0;
 }
 
 export function getHiredWorkerCount(
-  state: Pick<FarmState, 'hiredWorkers' | 'farmAssistant'>
+  state: Pick<FarmState, 'hiredWorkers' | 'workerCounts' | 'farmAssistant'>
 ): number {
   const assistantCount = getFarmhandTier(state) > 0 ? 1 : 0;
-  const specialistCount = FARM_WORKERS.filter((w) => hasHiredWorker(state, w.id)).length;
+  const specialistCount = FARM_WORKERS.reduce(
+    (sum, w) => sum + getHiredWorkerCountForRole(state, w.id),
+    0
+  );
   return assistantCount + specialistCount;
 }
 
-export function getMachineryEffectiveCost(
-  state: Pick<FarmState, 'hiredWorkers'>,
-  baseCost: number
+export function getMachineryDiscountRate(
+  state: Pick<FarmState, 'hiredWorkers' | 'workerCounts'>
 ): number {
-  return hasHiredWorker(state, 'equipment_operator')
-    ? Math.max(1, Math.round(baseCost * 0.85))
-    : baseCost;
+  const opCount = getHiredWorkerCountForRole(state, 'equipment_operator');
+  if (opCount <= 0) return 0;
+  return Math.min(0.28, 0.15 + (opCount - 1) * 0.07);
 }
 
-export function hireFarmWorker(state: FarmState, workerId: FarmWorkerId): ActionOutcome {
+export function getMachineryEffectiveCost(
+  state: Pick<FarmState, 'hiredWorkers' | 'workerCounts'>,
+  baseCost: number
+): number {
+  const discount = getMachineryDiscountRate(state);
+  return discount > 0 ? Math.max(1, Math.round(baseCost * (1 - discount))) : baseCost;
+}
+
+export function getMarketSaleBonusRate(
+  state: Pick<FarmState, 'hiredWorkers' | 'workerCounts'>
+): number {
+  const helperCount = getHiredWorkerCountForRole(state, 'market_helper');
+  if (helperCount <= 0) return 0;
+  return Math.min(0.24, 0.12 + (helperCount - 1) * 0.06);
+}
+
+export function getWorkerNextHireCost(workerId: FarmWorkerId, currentHiredCount: number): number {
+  const spec = FARM_WORKER_MAP[workerId];
+  if (!spec) return 0;
+  return Math.round(spec.cost * (1 + 0.35 * Math.max(0, currentHiredCount)));
+}
+
+export function getFarmWorkerProfile(
+  state: Pick<FarmState, 'workerProfiles' | 'workerRosters'>,
+  workerId: FarmWorkerId,
+  slotIndex: number = 0
+): FarmWorkerProfile {
+  const fallback = getDefaultWorkerProfileForSlot(workerId, slotIndex);
+  const rosterEntry = state.workerRosters?.[workerId]?.[slotIndex];
+  const raw = rosterEntry ?? (slotIndex === 0 ? state.workerProfiles?.[workerId] : undefined);
+  const cleanName =
+    typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 22) : fallback.name;
+  const avatar: CustomFarmerAvatar = raw?.avatar
+    ? { ...fallback.avatar, ...raw.avatar }
+    : { ...fallback.avatar };
+  return {
+    name: cleanName,
+    avatar,
+  };
+}
+
+export function getWorkerStaffingOverview(
+  state: Pick<
+    FarmState,
+    'plots' | 'animals' | 'hiredWorkers' | 'workerCounts' | 'workerProfiles' | 'workerRosters'
+  >
+): FarmStaffingOverview {
+  const fieldCount = getFarmFieldCount(state);
+  const plotCount = state.plots.length;
+  const unlockedPens = getUnlockedPenCount(state);
+  const totalAnimals = ANIMAL_ORDER.reduce(
+    (sum, type) => sum + (state.animals[type]?.unlocked ? state.animals[type].count : 0),
+    0
+  );
+  const groomableAnimals = (['sheep', 'horses', 'pigs'] as AnimalType[]).reduce(
+    (sum, type) => sum + (state.animals[type]?.unlocked ? state.animals[type].count : 0),
+    0
+  );
+
+  const buildRole = (
+    workerId: FarmWorkerId,
+    neededRaw: number,
+    capacityPerWorker: number,
+    capacityUnit: string,
+    currentLoad: number,
+    sizeSummary: string
+  ): WorkerRoleStaffing => {
+    const hired = getHiredWorkerCountForRole(state, workerId);
+    const needed = Math.max(1, neededRaw);
+    const missing = Math.max(0, needed - hired);
+    const slotTotal = Math.max(1, hired, needed);
+    const roster: FarmWorkerProfile[] = [];
+    for (let i = 0; i < slotTotal; i++) {
+      roster.push(getFarmWorkerProfile(state, workerId, i));
+    }
+    const meta = WORKER_ROLE_ZONE[workerId];
+    return {
+      workerId,
+      zone: meta.zone,
+      zoneLabel: meta.zoneLabel,
+      hired,
+      needed,
+      missing,
+      capacityPerWorker,
+      capacityUnit,
+      currentLoad,
+      sizeSummary,
+      nextHireCost: getWorkerNextHireCost(workerId, hired),
+      roster,
+    };
+  };
+
+  const fieldHandsNeeded = Math.min(4, Math.max(1, Math.ceil(fieldCount / 3)));
+  const irrigationNeeded = Math.min(4, Math.max(1, Math.ceil(fieldCount / 3)));
+  const operatorsNeeded = Math.min(3, Math.max(1, Math.ceil(fieldCount / 4)));
+  const farriersNeeded = Math.min(3, Math.max(1, Math.ceil(Math.max(1, groomableAnimals) / 10)));
+  const vetsNeeded = Math.min(
+    3,
+    Math.max(1, Math.ceil(Math.max(1, totalAnimals) / 16), Math.ceil(Math.max(1, unlockedPens) / 4))
+  );
+  const marketNeeded = Math.min(3, Math.max(1, Math.ceil((fieldCount + unlockedPens) / 7)));
+
+  const roles: Record<FarmWorkerId, WorkerRoleStaffing> = {
+    field_hand: buildRole(
+      'field_hand',
+      fieldHandsNeeded,
+      48,
+      'plots',
+      plotCount,
+      `1 per 3 Fields (have ${fieldCount} ${fieldCount === 1 ? 'Field' : 'Fields'})`
+    ),
+    irrigation_tech: buildRole(
+      'irrigation_tech',
+      irrigationNeeded,
+      48,
+      'plots',
+      plotCount,
+      `1 per 3 Fields (have ${fieldCount} ${fieldCount === 1 ? 'Field' : 'Fields'})`
+    ),
+    equipment_operator: buildRole(
+      'equipment_operator',
+      operatorsNeeded,
+      64,
+      'plots',
+      plotCount,
+      `1 per 4 Fields (have ${fieldCount} ${fieldCount === 1 ? 'Field' : 'Fields'})`
+    ),
+    shearer_farrier: buildRole(
+      'shearer_farrier',
+      farriersNeeded,
+      10,
+      'animals',
+      groomableAnimals,
+      `1 per 10 Sheep/Horses/Pigs (have ${groomableAnimals})`
+    ),
+    farm_vet: buildRole(
+      'farm_vet',
+      vetsNeeded,
+      16,
+      'animals',
+      totalAnimals,
+      `1 per 16 Animals or 4 Pens (${totalAnimals} animals · ${unlockedPens} pens)`
+    ),
+    market_helper: buildRole(
+      'market_helper',
+      marketNeeded,
+      7,
+      'areas',
+      fieldCount + unlockedPens,
+      `1 per 7 Fields+Pens (have ${fieldCount + unlockedPens} areas)`
+    ),
+  };
+
+  const roleList = FARM_WORKERS.map((w) => roles[w.id]);
+  const totalHiredSpecialists = roleList.reduce((sum, r) => sum + r.hired, 0);
+  const totalNeededSpecialists = roleList.reduce((sum, r) => sum + r.needed, 0);
+  const missingRoles = roleList.filter((r) => r.missing > 0);
+  const totalMissingSpecialists = missingRoles.reduce((sum, r) => sum + r.missing, 0);
+
+  return {
+    fieldCount,
+    plotCount,
+    unlockedPens,
+    totalAnimals,
+    groomableAnimals,
+    totalHiredSpecialists,
+    totalNeededSpecialists,
+    totalMissingSpecialists,
+    roles,
+    missingRoles,
+  };
+}
+
+function sanitizeWorkerProfiles(
+  rawProfiles?: Partial<Record<FarmWorkerId, FarmWorkerProfile>>
+): Partial<Record<FarmWorkerId, FarmWorkerProfile>> | undefined {
+  if (!rawProfiles || typeof rawProfiles !== 'object') return undefined;
+  const result: Partial<Record<FarmWorkerId, FarmWorkerProfile>> = {};
+  let hasAny = false;
+  for (const worker of FARM_WORKERS) {
+    if (rawProfiles[worker.id]) {
+      result[worker.id] = getFarmWorkerProfile({ workerProfiles: rawProfiles }, worker.id, 0);
+      hasAny = true;
+    }
+  }
+  return hasAny ? result : undefined;
+}
+
+function sanitizeWorkerCounts(
+  rawCounts?: Partial<Record<FarmWorkerId, number>>,
+  rawHired?: Partial<Record<FarmWorkerId, boolean>>
+): Partial<Record<FarmWorkerId, number>> | undefined {
+  const result: Partial<Record<FarmWorkerId, number>> = {};
+  let hasAny = false;
+  for (const worker of FARM_WORKERS) {
+    const raw = rawCounts?.[worker.id];
+    const parsed = typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+    const effective = Math.max(parsed, rawHired?.[worker.id] ? 1 : 0);
+    if (effective > 0) {
+      result[worker.id] = Math.min(4, effective);
+      hasAny = true;
+    }
+  }
+  return hasAny ? result : undefined;
+}
+
+function sanitizeWorkerRosters(
+  rawRosters?: Partial<Record<FarmWorkerId, FarmWorkerProfile[]>>,
+  rawProfiles?: Partial<Record<FarmWorkerId, FarmWorkerProfile>>
+): Partial<Record<FarmWorkerId, FarmWorkerProfile[]>> | undefined {
+  if (!rawRosters && !rawProfiles) return undefined;
+  const result: Partial<Record<FarmWorkerId, FarmWorkerProfile[]>> = {};
+  let hasAny = false;
+  for (const worker of FARM_WORKERS) {
+    const list = Array.isArray(rawRosters?.[worker.id]) ? rawRosters![worker.id]! : [];
+    const maxLen = Math.max(list.length, rawProfiles?.[worker.id] ? 1 : 0);
+    if (maxLen > 0) {
+      const cleaned: FarmWorkerProfile[] = [];
+      for (let i = 0; i < Math.min(4, maxLen); i++) {
+        cleaned.push(
+          getFarmWorkerProfile({ workerRosters: rawRosters, workerProfiles: rawProfiles }, worker.id, i)
+        );
+      }
+      result[worker.id] = cleaned;
+      hasAny = true;
+    }
+  }
+  return hasAny ? result : undefined;
+}
+
+export function updateFarmWorkerProfile(
+  state: FarmState,
+  workerId: FarmWorkerId,
+  workerName: string,
+  workerAvatar: CustomFarmerAvatar,
+  slotIndex: number = 0
+): ActionOutcome {
   const spec = FARM_WORKER_MAP[workerId];
   if (!spec) return { state, effects: [] };
-  if (hasHiredWorker(state, workerId)) {
+  const safeSlot = Math.max(0, Math.min(3, Math.floor(slotIndex)));
+  const existing = getFarmWorkerProfile(state, workerId, safeSlot);
+  const fallback = getDefaultWorkerProfileForSlot(workerId, safeSlot);
+  const cleanName = workerName.trim().slice(0, 22) || existing.name || fallback.name;
+  const nextAvatar: CustomFarmerAvatar = { ...fallback.avatar, ...workerAvatar };
+
+  const prevRoster = state.workerRosters?.[workerId] ?? [];
+  const nextLen = Math.max(prevRoster.length, safeSlot + 1);
+  const nextRoster: FarmWorkerProfile[] = [];
+  for (let i = 0; i < nextLen; i++) {
+    nextRoster.push(i === safeSlot ? { name: cleanName, avatar: nextAvatar } : getFarmWorkerProfile(state, workerId, i));
+  }
+
+  return {
+    state: {
+      ...state,
+      workerProfiles:
+        safeSlot === 0
+          ? {
+              ...(state.workerProfiles ?? {}),
+              [workerId]: {
+                name: cleanName,
+                avatar: nextAvatar,
+              },
+            }
+          : state.workerProfiles,
+      workerRosters: {
+        ...(state.workerRosters ?? {}),
+        [workerId]: nextRoster,
+      },
+    },
+    message: `Saved ${cleanName}'s uniform & farm gear!`,
+    effects: [],
+    sfx: 'click',
+  };
+}
+
+export function hireFarmWorker(
+  state: FarmState,
+  workerId: FarmWorkerId,
+  customProfile?: { name?: string; avatar?: CustomFarmerAvatar },
+  slotIndex?: number
+): ActionOutcome {
+  const spec = FARM_WORKER_MAP[workerId];
+  if (!spec) return { state, effects: [] };
+  const roleStaff = getWorkerStaffingOverview(state).roles[workerId];
+  const currentHired = roleStaff.hired;
+  const needed = roleStaff.needed;
+
+  if (currentHired >= needed) {
     return {
       state,
-      message: `${spec.title} is already part of your farm crew!`,
+      message: `Your farm currently needs ${needed} ${spec.title} (${roleStaff.sizeSummary}). Expand your fields or herds to unlock another slot!`,
       effects: [],
       sfx: 'click',
     };
   }
+
+  const targetSlot =
+    typeof slotIndex === 'number' && slotIndex >= currentHired
+      ? currentHired
+      : currentHired;
+  const existingProfile = getFarmWorkerProfile(state, workerId, targetSlot);
+  const fallback = getDefaultWorkerProfileForSlot(workerId, targetSlot);
+  const nextName =
+    typeof customProfile?.name === 'string' && customProfile.name.trim()
+      ? customProfile.name.trim().slice(0, 22)
+      : existingProfile.name;
+  const nextAvatar: CustomFarmerAvatar = customProfile?.avatar
+    ? { ...fallback.avatar, ...customProfile.avatar }
+    : existingProfile.avatar;
+
   if (state.level < spec.unlockLevel) {
     return {
       state,
-      message: `Reach Farm Level ${spec.unlockLevel} to hire ${spec.title}.`,
+      message: `Reach Farm Level ${spec.unlockLevel} to hire ${nextName}.`,
       effects: [],
     };
   }
-  if (state.coins < spec.cost) {
+
+  const hireCost = getWorkerNextHireCost(workerId, currentHired);
+  if (state.coins < hireCost) {
     return {
       state,
-      message: `You need $${spec.cost} to hire ${spec.title}.`,
+      message: `You need $${hireCost} to hire ${nextName}.`,
       effects: [],
     };
+  }
+
+  const nextCount = currentHired + 1;
+  const prevRoster = state.workerRosters?.[workerId] ?? [];
+  const nextLen = Math.max(prevRoster.length, targetSlot + 1);
+  const nextRoster: FarmWorkerProfile[] = [];
+  for (let i = 0; i < nextLen; i++) {
+    nextRoster.push(i === targetSlot ? { name: nextName, avatar: nextAvatar } : getFarmWorkerProfile(state, workerId, i));
   }
 
   const xp = state.xp + 45;
@@ -4000,19 +4356,37 @@ export function hireFarmWorker(state: FarmState, workerId: FarmWorkerId): Action
   return {
     state: {
       ...state,
-      coins: state.coins - spec.cost,
+      coins: state.coins - hireCost,
       xp,
       level: newLevel,
       hiredWorkers: {
         ...(state.hiredWorkers ?? {}),
         [workerId]: true,
       },
+      workerCounts: {
+        ...(state.workerCounts ?? {}),
+        [workerId]: nextCount,
+      },
+      workerProfiles:
+        targetSlot === 0
+          ? {
+              ...(state.workerProfiles ?? {}),
+              [workerId]: {
+                name: nextName,
+                avatar: nextAvatar,
+              },
+            }
+          : state.workerProfiles,
+      workerRosters: {
+        ...(state.workerRosters ?? {}),
+        [workerId]: nextRoster,
+      },
       stats: {
         ...state.stats,
-        totalSpent: state.stats.totalSpent + spec.cost,
+        totalSpent: state.stats.totalSpent + hireCost,
       },
     },
-    message: `Hired ${spec.title}! ${spec.benefitLabel}. (+45 XP)`,
+    message: `Hired ${nextName} (${spec.title} #${nextCount}/${needed})! ${spec.benefitLabel}. (+45 XP)`,
     effects: [],
     sfx: 'levelUp',
     leveledUp,
@@ -4020,15 +4394,16 @@ export function hireFarmWorker(state: FarmState, workerId: FarmWorkerId): Action
 }
 
 export function runFieldHandHarvestAll(state: FarmState): ActionOutcome {
-  if (!hasHiredWorker(state, 'field_hand')) {
+  const hiredCount = getHiredWorkerCountForRole(state, 'field_hand');
+  if (hiredCount <= 0) {
     return { state, message: 'Hire your Field Hand & Crop Worker in Farm Crew first!', effects: [] };
   }
 
   const isMature = (p: PlotState) =>
     p.stage === 'planted' && p.cropId !== null && !p.withered && p.growthDays >= CROPS[p.cropId].growthDays;
-  const targetIndices = state.plots.filter(isMature).map((p) => p.id);
+  const allMatureIndices = state.plots.filter(isMature).map((p) => p.id);
 
-  if (targetIndices.length === 0) {
+  if (allMatureIndices.length === 0) {
     return {
       state,
       message: 'No crops are ripe to harvest yet — keep watering your growing plots!',
@@ -4036,6 +4411,10 @@ export function runFieldHandHarvestAll(state: FarmState): ActionOutcome {
       sfx: 'click',
     };
   }
+
+  const maxCapacity = hiredCount * 48;
+  const targetIndices = allMatureIndices.slice(0, maxCapacity);
+  const remainingUnserved = allMatureIndices.length - targetIndices.length;
 
   const plots = state.plots.map((p) => ({ ...p }));
   const barn = { ...state.barn };
@@ -4098,6 +4477,10 @@ export function runFieldHandHarvestAll(state: FarmState): ActionOutcome {
   const newLevel = getLevelFromXp(xp);
   const leveledUp = newLevel > state.level;
   const crowNote = nibbledPlots > 0 ? ` (${nibbledPlots} unprotected plots nibbled by crows!)` : '';
+  const capacityNote =
+    remainingUnserved > 0
+      ? ` (${remainingUnserved} more ripe plots need another Field Hand for your ${getFarmFieldCount(state)} fields!)`
+      : '';
 
   return {
     state: {
@@ -4109,7 +4492,7 @@ export function runFieldHandHarvestAll(state: FarmState): ActionOutcome {
       level: newLevel,
       tutorialStep,
     },
-    message: `Field Hand harvested ${targetIndices.length} ripe ${targetIndices.length === 1 ? 'plot' : 'plots'} (+${totalUnits} crops)!${crowNote}`,
+    message: `Field Hand harvested ${targetIndices.length} ripe ${targetIndices.length === 1 ? 'plot' : 'plots'} (+${totalUnits} crops)!${crowNote}${capacityNote}`,
     effects,
     sfx: leveledUp ? 'levelUp' : 'harvest',
     leveledUp,
@@ -4117,24 +4500,17 @@ export function runFieldHandHarvestAll(state: FarmState): ActionOutcome {
 }
 
 export function runIrrigationTechWaterAll(state: FarmState): ActionOutcome {
-  if (!hasHiredWorker(state, 'irrigation_tech')) {
+  const hiredCount = getHiredWorkerCountForRole(state, 'irrigation_tech');
+  if (hiredCount <= 0) {
     return { state, message: 'Hire your Irrigation & Soil Tech in Farm Crew first!', effects: [] };
   }
 
   const plots = state.plots.map((p) => ({ ...p }));
-  let wateredCount = 0;
-  const effects: CanvasEffectEvent[] = [];
+  const thirstyIds = plots
+    .filter((p) => p.stage === 'planted' && !p.withered && !p.wateredToday)
+    .map((p) => p.id);
 
-  plots.forEach((p) => {
-    if (p.stage === 'planted' && !p.withered && !p.wateredToday) {
-      p.wateredToday = true;
-      p.dryDays = 0;
-      wateredCount += 1;
-      effects.push({ id: effectSeq++, type: 'water', plotIndex: p.id, label: 'Watered' });
-    }
-  });
-
-  if (wateredCount === 0) {
+  if (thirstyIds.length === 0) {
     return {
       state,
       message: 'Every growing crop across your fields already has plenty of water today!',
@@ -4143,6 +4519,19 @@ export function runIrrigationTechWaterAll(state: FarmState): ActionOutcome {
     };
   }
 
+  const maxCapacity = hiredCount * 48;
+  const targetIds = thirstyIds.slice(0, maxCapacity);
+  const remaining = thirstyIds.length - targetIds.length;
+  const effects: CanvasEffectEvent[] = [];
+
+  targetIds.forEach((id) => {
+    const p = plots[id];
+    p.wateredToday = true;
+    p.dryDays = 0;
+    effects.push({ id: effectSeq++, type: 'water', plotIndex: p.id, label: 'Watered' });
+  });
+
+  const wateredCount = targetIds.length;
   const xp = state.xp + wateredCount * 3;
   const newLevel = getLevelFromXp(xp);
   const leveledUp = newLevel > state.level;
@@ -4150,6 +4539,10 @@ export function runIrrigationTechWaterAll(state: FarmState): ActionOutcome {
   if (state.tutorialActive && tutorialStep === 2) {
     tutorialStep = 3;
   }
+  const capacityNote =
+    remaining > 0
+      ? ` (${remaining} more plots need another Irrigation Tech for your ${getFarmFieldCount(state)} fields!)`
+      : '';
 
   return {
     state: {
@@ -4159,7 +4552,7 @@ export function runIrrigationTechWaterAll(state: FarmState): ActionOutcome {
       level: newLevel,
       tutorialStep,
     },
-    message: `Irrigation Tech watered all ${wateredCount} thirsty ${wateredCount === 1 ? 'crop' : 'crops'}! (+${wateredCount * 3} XP)`,
+    message: `Irrigation Tech watered ${wateredCount} thirsty ${wateredCount === 1 ? 'crop' : 'crops'}! (+${wateredCount * 3} XP)${capacityNote}`,
     effects,
     sfx: leveledUp ? 'levelUp' : 'water',
     leveledUp,
@@ -4167,27 +4560,17 @@ export function runIrrigationTechWaterAll(state: FarmState): ActionOutcome {
 }
 
 export function runEquipmentOperatorTillAll(state: FarmState): ActionOutcome {
-  if (!hasHiredWorker(state, 'equipment_operator')) {
+  const hiredCount = getHiredWorkerCountForRole(state, 'equipment_operator');
+  if (hiredCount <= 0) {
     return { state, message: 'Hire your Equipment Operator & Mechanic in Farm Crew first!', effects: [] };
   }
 
   const plots = state.plots.map((p) => ({ ...p }));
-  let tilledCount = 0;
-  const effects: CanvasEffectEvent[] = [];
+  const untilledIds = plots
+    .filter((p) => p.stage === 'fallow' || p.withered)
+    .map((p) => p.id);
 
-  plots.forEach((p) => {
-    if (p.stage === 'fallow' || p.withered) {
-      p.stage = 'tilled';
-      p.cropId = null;
-      p.growthDays = 0;
-      p.withered = false;
-      p.wateredToday = state.weather === 'Rainy';
-      tilledCount += 1;
-      effects.push({ id: effectSeq++, type: 'till', plotIndex: p.id, label: 'Tilled' });
-    }
-  });
-
-  if (tilledCount === 0) {
+  if (untilledIds.length === 0) {
     return {
       state,
       message: 'Every plot across your fields is already tilled or growing a crop!',
@@ -4196,6 +4579,22 @@ export function runEquipmentOperatorTillAll(state: FarmState): ActionOutcome {
     };
   }
 
+  const maxCapacity = hiredCount * 64;
+  const targetIds = untilledIds.slice(0, maxCapacity);
+  const remaining = untilledIds.length - targetIds.length;
+  const effects: CanvasEffectEvent[] = [];
+
+  targetIds.forEach((id) => {
+    const p = plots[id];
+    p.stage = 'tilled';
+    p.cropId = null;
+    p.growthDays = 0;
+    p.withered = false;
+    p.wateredToday = state.weather === 'Rainy';
+    effects.push({ id: effectSeq++, type: 'till', plotIndex: p.id, label: 'Tilled' });
+  });
+
+  const tilledCount = targetIds.length;
   const xp = state.xp + tilledCount * 3;
   const newLevel = getLevelFromXp(xp);
   const leveledUp = newLevel > state.level;
@@ -4203,6 +4602,10 @@ export function runEquipmentOperatorTillAll(state: FarmState): ActionOutcome {
   if (state.tutorialActive && tutorialStep === 0) {
     tutorialStep = 1;
   }
+  const capacityNote =
+    remaining > 0
+      ? ` (${remaining} more plots need another Equipment Operator for your ${getFarmFieldCount(state)} fields!)`
+      : '';
 
   return {
     state: {
@@ -4212,7 +4615,7 @@ export function runEquipmentOperatorTillAll(state: FarmState): ActionOutcome {
       level: newLevel,
       tutorialStep,
     },
-    message: `Equipment Operator tilled ${tilledCount} open ${tilledCount === 1 ? 'plot' : 'plots'} across your fields! (+${tilledCount * 3} XP)`,
+    message: `Equipment Operator tilled ${tilledCount} open ${tilledCount === 1 ? 'plot' : 'plots'}! (+${tilledCount * 3} XP)${capacityNote}`,
     effects,
     sfx: leveledUp ? 'levelUp' : 'tractor',
     leveledUp,
@@ -4223,13 +4626,16 @@ export function runShearerFarrierPrep(
   state: FarmState,
   nowMs: number = Date.now()
 ): ActionOutcome {
-  if (!hasHiredWorker(state, 'shearer_farrier')) {
+  const hiredCount = getHiredWorkerCountForRole(state, 'shearer_farrier');
+  if (hiredCount <= 0) {
     return { state, message: 'Hire your Shearer & Farrier in Farm Crew first!', effects: [] };
   }
 
   const targetPens: AnimalType[] = ['sheep', 'horses', 'pigs'];
   const animals = { ...state.animals };
+  const maxCapacity = hiredCount * 10;
   let cleanedTotal = 0;
+  let unservedTotal = 0;
   let xpGain = 0;
   const effects: CanvasEffectEvent[] = [];
 
@@ -4245,17 +4651,21 @@ export function runShearerFarrierPrep(
     for (let i = 0; i < pen.count; i++) {
       if (illSet.has(i)) continue;
       if (!isAnimalCleanNow(pen, i, nowMs)) {
+        if (cleanedTotal >= maxCapacity) {
+          unservedTotal += 1;
+          continue;
+        }
         caredSet.add(i);
         cleanedAtByIndex[String(i)] = nowMs;
         pen.happiness = Math.min(100, pen.happiness + 5);
         healths[i] = Math.min(100, (healths[i] ?? 90) + 8);
         xpGain += 6;
         penCleaned += 1;
+        cleanedTotal += 1;
       }
     }
 
     if (penCleaned > 0) {
-      cleanedTotal += penCleaned;
       pen.animalHealths = healths;
       pen.cleanedAtByIndex = cleanedAtByIndex;
       pen.caredIndicesToday = Array.from(caredSet).sort((a, b) => a - b);
@@ -4298,6 +4708,10 @@ export function runShearerFarrierPrep(
   const parts: string[] = [];
   if (cleanedTotal > 0) parts.push(`cleaned & brushed ${cleanedTotal} sheep/horses/pigs`);
   if (brushesMade > 0) parts.push(`crafted ${brushesMade} Horse ${brushesMade === 1 ? 'Brush' : 'Brushes'}`);
+  const capacityNote =
+    unservedTotal > 0
+      ? ` (${unservedTotal} more need another Shearer & Farrier!)`
+      : '';
 
   return {
     state: {
@@ -4309,7 +4723,7 @@ export function runShearerFarrierPrep(
       xp,
       level: newLevel,
     },
-    message: `Shearer & Farrier ${parts.join(' and ')}! Ready for your hands-on shearing, clipping & grooming! (+${xpGain} XP)`,
+    message: `Shearer & Farrier ${parts.join(' and ')}! Ready for your hands-on shearing, clipping & grooming! (+${xpGain} XP)${capacityNote}`,
     effects,
     sfx: leveledUp ? 'levelUp' : 'craft',
     leveledUp,
@@ -4317,12 +4731,16 @@ export function runShearerFarrierPrep(
 }
 
 export function runFarmVetCareAll(state: FarmState): ActionOutcome {
-  if (!hasHiredWorker(state, 'farm_vet')) {
+  const hiredCount = getHiredWorkerCountForRole(state, 'farm_vet');
+  if (hiredCount <= 0) {
     return { state, message: 'Hire your Farm Veterinarian in Farm Crew first!', effects: [] };
   }
 
   const animals = { ...state.animals };
   const stats = { ...state.stats };
+  const maxCapacity = hiredCount * 16;
+  let animalsTouched = 0;
+  let unservedNeedCare = 0;
   let illTreated = 0;
   let recoveredCount = 0;
   let tuneUps = 0;
@@ -4338,9 +4756,14 @@ export function runFarmVetCareAll(state: FarmState): ActionOutcome {
 
     for (let i = 0; i < pen.count; i++) {
       if (illSet.has(i)) {
+        if (animalsTouched >= maxCapacity) {
+          unservedNeedCare += 1;
+          continue;
+        }
         const nextHp = Math.min(100, (healths[i] ?? 35) + 32);
         healths[i] = nextHp;
         illTreated += 1;
+        animalsTouched += 1;
         penTouched = true;
         if (nextHp >= HEALTH_RECOVER_THRESHOLD) {
           illSet.delete(i);
@@ -4352,8 +4775,13 @@ export function runFarmVetCareAll(state: FarmState): ActionOutcome {
           xpGain += 8;
         }
       } else if ((healths[i] ?? 90) < 92) {
+        if (animalsTouched >= maxCapacity) {
+          unservedNeedCare += 1;
+          continue;
+        }
         healths[i] = Math.min(100, (healths[i] ?? 90) + 12);
         tuneUps += 1;
+        animalsTouched += 1;
         penTouched = true;
         xpGain += 4;
       }
@@ -4384,11 +4812,13 @@ export function runFarmVetCareAll(state: FarmState): ActionOutcome {
   const xp = state.xp + xpGain;
   const newLevel = getLevelFromXp(xp);
   const leveledUp = newLevel > state.level;
+  const capacityNote =
+    unservedNeedCare > 0 ? ` (${unservedNeedCare} more need another Farm Vet!)` : '';
 
   const summary =
     illTreated > 0
-      ? `Farm Vet gave a gentle checkup to ${illTreated} resting ${illTreated === 1 ? 'animal' : 'animals'}${recoveredCount > 0 ? ` (${recoveredCount} recovered & went home!)` : ''}! (+${xpGain} XP)`
-      : `Farm Vet gave wellness checkups to ${tuneUps} animals (+12% HP)! (+${xpGain} XP)`;
+      ? `Farm Vet gave a gentle checkup to ${illTreated} resting ${illTreated === 1 ? 'animal' : 'animals'}${recoveredCount > 0 ? ` (${recoveredCount} recovered & went home!)` : ''}! (+${xpGain} XP)${capacityNote}`
+      : `Farm Vet gave wellness checkups to ${tuneUps} animals (+12% HP)! (+${xpGain} XP)${capacityNote}`;
 
   return {
     state: {
@@ -4410,6 +4840,7 @@ export function runMarketHelperDeliverAnimalGoods(state: FarmState): ActionOutco
     return { state, message: 'Hire your Market & Delivery Helper in Farm Crew first!', effects: [] };
   }
 
+  const bonusPct = Math.round(getMarketSaleBonusRate(state) * 100);
   const animalGoods: ProductId[] = ['eggs', 'duckEggs', 'milk', 'goatMilk', 'wool', 'horseRides'];
   let current = state;
   let totalItemsSold = 0;
@@ -4438,7 +4869,7 @@ export function runMarketHelperDeliverAnimalGoods(state: FarmState): ActionOutco
 
   return {
     state: current,
-    message: `Market Helper delivered ${totalItemsSold} animal goods with +12% Market Bonus for $${totalCoinsEarned}!`,
+    message: `Market Helper delivered ${totalItemsSold} animal goods with +${bonusPct}% Market Bonus for $${totalCoinsEarned}!`,
     effects: [],
     sfx: anyLeveledUp ? 'levelUp' : 'coin',
     leveledUp: anyLeveledUp,
@@ -4542,8 +4973,8 @@ export function sellProduct(state: FarmState, productId: ProductId, quantity: nu
   const meta = PRODUCTS[productId];
   const listing = hydrateMarketListing(state.market[productId]);
   const baseEarned = listing.price * qty;
-  const hasMarketHelper = hasHiredWorker(state, 'market_helper');
-  const helperBonus = hasMarketHelper ? Math.max(1, Math.round(baseEarned * 0.12)) : 0;
+  const bonusRate = getMarketSaleBonusRate(state);
+  const helperBonus = bonusRate > 0 ? Math.max(1, Math.round(baseEarned * bonusRate)) : 0;
   const earned = baseEarned + helperBonus;
   const deltaVsBase = (listing.price - listing.basePrice) * qty;
   const isSmartSale = listing.demandLevel > listing.supplyLevel;
@@ -6945,6 +7376,9 @@ function normalizeLoadedFarm(
     machineryTiers: state.machineryTiers ? { ...state.machineryTiers } : undefined,
     farmAssistant: state.farmAssistant ? getFarmAssistant({ farmAssistant: state.farmAssistant }) : undefined,
     hiredWorkers: state.hiredWorkers ? { ...state.hiredWorkers } : undefined,
+    workerCounts: sanitizeWorkerCounts(state.workerCounts, state.hiredWorkers),
+    workerProfiles: sanitizeWorkerProfiles(state.workerProfiles),
+    workerRosters: sanitizeWorkerRosters(state.workerRosters, state.workerProfiles),
     claimedFairRibbons: Array.isArray(state.claimedFairRibbons) ? state.claimedFairRibbons : [],
     fairJudgingHistory: Array.isArray(state.fairJudgingHistory) ? state.fairJudgingHistory : [],
     claimedDailyTodoIds: Array.isArray(state.claimedDailyTodoIds) ? state.claimedDailyTodoIds : [],

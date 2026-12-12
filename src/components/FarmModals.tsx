@@ -392,7 +392,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       {editingProfile && activeProfile && onUpdateProfile ? (
         <form
           onSubmit={handleSaveProfile}
-          className="w-full max-w-xl max-h-[92dvh] overflow-y-auto farm-scroll rounded-2xl border border-[#D5C6AA] bg-[#FBF7EE] p-5 shadow-2xl text-[#2B241A] space-y-4 my-auto"
+          className={`w-full ${
+            editTab === 'farmer' ? 'max-w-3xl' : 'max-w-xl'
+          } max-h-[92dvh] overflow-y-auto farm-scroll rounded-2xl border border-[#D5C6AA] bg-[#FBF7EE] p-5 shadow-2xl text-[#2B241A] space-y-4 my-auto transition-[max-width]`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">

@@ -5,6 +5,7 @@ import {
   CropId,
   CropSpec,
   FarmWorkerId,
+  FarmWorkerProfile,
   FarmWorkerSpec,
   LeaderboardEntry,
   MachineryId,
@@ -44,7 +45,7 @@ export const TOTAL_PLOTS = FIELD_COUNT * PLOTS_PER_FIELD;
 
 export const SCARECROW_COST = 45;
 export const SCARECROW_COVERAGE_PLOTS = 4; // 1 Scarecrow guards up to 4 planted crop plots from hungry crows!
-export const MAX_SCARECROWS = 24;
+export const MAX_SCARECROWS = (MAX_FIELD_COUNT * PLOTS_PER_FIELD) / SCARECROW_COVERAGE_PLOTS;
 
 export const SEASONS_ORDER: Season[] = ['Spring', 'Summer', 'Autumn', 'Winter'];
 
@@ -1275,6 +1276,324 @@ export const FARM_WORKER_MAP: Record<FarmWorkerId, FarmWorkerSpec> = FARM_WORKER
   },
   {} as Record<FarmWorkerId, FarmWorkerSpec>
 );
+
+export const DEFAULT_WORKER_PROFILES: Record<FarmWorkerId, FarmWorkerProfile> = {
+  field_hand: {
+    name: 'Sammy Fields',
+    avatar: {
+      skinTone: 'warm',
+      bodyBuild: 'classic',
+      hairStyle: 'short',
+      hairColor: 'chestnut',
+      faceStyle: 'cheerful',
+      outfitStyle: 'harvestUniform',
+      outfitColor: 'forest',
+      hatStyle: 'safariHat',
+      bootsStyle: 'workBoots',
+      gear: 'basket',
+    },
+  },
+  market_helper: {
+    name: 'Maya Cart',
+    avatar: {
+      skinTone: 'tan',
+      bodyBuild: 'classic',
+      hairStyle: 'ponytail',
+      hairColor: 'espresso',
+      faceStyle: 'smile',
+      outfitStyle: 'marketApron',
+      outfitColor: 'sunflower',
+      hatStyle: 'straw',
+      bootsStyle: 'mudBoots',
+      gear: 'crate',
+    },
+  },
+  irrigation_tech: {
+    name: 'Leo Brooks',
+    avatar: {
+      skinTone: 'peach',
+      bodyBuild: 'classic',
+      hairStyle: 'curly',
+      hairColor: 'honey',
+      faceStyle: 'wink',
+      outfitStyle: 'irrigationGear',
+      outfitColor: 'teal',
+      hatStyle: 'cap',
+      bootsStyle: 'rainBoots',
+      gear: 'wateringCan',
+    },
+  },
+  farm_vet: {
+    name: 'Dr. Clara',
+    avatar: {
+      skinTone: 'brown',
+      bodyBuild: 'classic',
+      hairStyle: 'braids',
+      hairColor: 'black',
+      faceStyle: 'glasses',
+      outfitStyle: 'vetScrubs',
+      outfitColor: 'lavender',
+      hatStyle: 'vetCap',
+      bootsStyle: 'workBoots',
+      gear: 'stethoscope',
+    },
+  },
+  shearer_farrier: {
+    name: 'Hank Wool',
+    avatar: {
+      skinTone: 'porcelain',
+      bodyBuild: 'sturdy',
+      hairStyle: 'short',
+      hairColor: 'auburn',
+      faceStyle: 'freckles',
+      outfitStyle: 'shearerGear',
+      outfitColor: 'barnRed',
+      hatStyle: 'bandana',
+      bootsStyle: 'cowboyBoots',
+      gear: 'shears',
+    },
+  },
+  equipment_operator: {
+    name: 'Rusty Wrench',
+    avatar: {
+      skinTone: 'deep',
+      bodyBuild: 'sturdy',
+      hairStyle: 'afro',
+      hairColor: 'black',
+      faceStyle: 'cheerful',
+      outfitStyle: 'mechanicGear',
+      outfitColor: 'slate',
+      hatStyle: 'hardHat',
+      bootsStyle: 'workBoots',
+      gear: 'wrench',
+    },
+  },
+};
+
+export const EXTRA_WORKER_PROFILES: Record<FarmWorkerId, FarmWorkerProfile[]> = {
+  field_hand: [
+    {
+      name: 'Nora Meadow',
+      avatar: {
+        skinTone: 'tan',
+        bodyBuild: 'classic',
+        hairStyle: 'ponytail',
+        hairColor: 'espresso',
+        faceStyle: 'smile',
+        outfitStyle: 'harvestUniform',
+        outfitColor: 'sunflower',
+        hatStyle: 'straw',
+        bootsStyle: 'workBoots',
+        gear: 'pitchfork',
+      },
+    },
+    {
+      name: 'Jake Acre',
+      avatar: {
+        skinTone: 'peach',
+        bodyBuild: 'sturdy',
+        hairStyle: 'short',
+        hairColor: 'auburn',
+        faceStyle: 'freckles',
+        outfitStyle: 'harvestUniform',
+        outfitColor: 'barnRed',
+        hatStyle: 'safariHat',
+        bootsStyle: 'mudBoots',
+        gear: 'basket',
+      },
+    },
+    {
+      name: 'Tess Clover',
+      avatar: {
+        skinTone: 'brown',
+        bodyBuild: 'petite',
+        hairStyle: 'braids',
+        hairColor: 'black',
+        faceStyle: 'cheerful',
+        outfitStyle: 'harvestUniform',
+        outfitColor: 'teal',
+        hatStyle: 'sunbonnet',
+        bootsStyle: 'workBoots',
+        gear: 'lantern',
+      },
+    },
+  ],
+  market_helper: [
+    {
+      name: 'Eli Wagon',
+      avatar: {
+        skinTone: 'warm',
+        bodyBuild: 'classic',
+        hairStyle: 'curly',
+        hairColor: 'chestnut',
+        faceStyle: 'cheerful',
+        outfitStyle: 'marketApron',
+        outfitColor: 'barnRed',
+        hatStyle: 'cap',
+        bootsStyle: 'workBoots',
+        gear: 'crate',
+      },
+    },
+    {
+      name: 'Ruby Stand',
+      avatar: {
+        skinTone: 'deep',
+        bodyBuild: 'petite',
+        hairStyle: 'pigtails',
+        hairColor: 'black',
+        faceStyle: 'smile',
+        outfitStyle: 'marketApron',
+        outfitColor: 'teal',
+        hatStyle: 'flowerCrown',
+        bootsStyle: 'mudBoots',
+        gear: 'guitar',
+      },
+    },
+  ],
+  irrigation_tech: [
+    {
+      name: 'Mina Creek',
+      avatar: {
+        skinTone: 'brown',
+        bodyBuild: 'petite',
+        hairStyle: 'bob',
+        hairColor: 'black',
+        faceStyle: 'smile',
+        outfitStyle: 'irrigationGear',
+        outfitColor: 'denim',
+        hatStyle: 'safariHat',
+        bootsStyle: 'rainBoots',
+        gear: 'wateringCan',
+      },
+    },
+    {
+      name: 'Owen Spring',
+      avatar: {
+        skinTone: 'porcelain',
+        bodyBuild: 'classic',
+        hairStyle: 'short',
+        hairColor: 'honey',
+        faceStyle: 'glasses',
+        outfitStyle: 'irrigationGear',
+        outfitColor: 'forest',
+        hatStyle: 'cap',
+        bootsStyle: 'rainBoots',
+        gear: 'lantern',
+      },
+    },
+    {
+      name: 'Kai River',
+      avatar: {
+        skinTone: 'tan',
+        bodyBuild: 'sturdy',
+        hairStyle: 'curly',
+        hairColor: 'espresso',
+        faceStyle: 'wink',
+        outfitStyle: 'irrigationGear',
+        outfitColor: 'slate',
+        hatStyle: 'bandana',
+        bootsStyle: 'rainBoots',
+        gear: 'wateringCan',
+      },
+    },
+  ],
+  farm_vet: [
+    {
+      name: 'Dr. Mateo',
+      avatar: {
+        skinTone: 'tan',
+        bodyBuild: 'classic',
+        hairStyle: 'short',
+        hairColor: 'espresso',
+        faceStyle: 'smile',
+        outfitStyle: 'vetScrubs',
+        outfitColor: 'teal',
+        hatStyle: 'vetCap',
+        bootsStyle: 'workBoots',
+        gear: 'stethoscope',
+      },
+    },
+    {
+      name: 'Dr. Mei',
+      avatar: {
+        skinTone: 'peach',
+        bodyBuild: 'petite',
+        hairStyle: 'ponytail',
+        hairColor: 'black',
+        faceStyle: 'glasses',
+        outfitStyle: 'vetScrubs',
+        outfitColor: 'forest',
+        hatStyle: 'vetCap',
+        bootsStyle: 'rainBoots',
+        gear: 'stethoscope',
+      },
+    },
+  ],
+  shearer_farrier: [
+    {
+      name: 'Sadie Spurs',
+      avatar: {
+        skinTone: 'warm',
+        bodyBuild: 'classic',
+        hairStyle: 'braids',
+        hairColor: 'honey',
+        faceStyle: 'wink',
+        outfitStyle: 'shearerGear',
+        outfitColor: 'denim',
+        hatStyle: 'cowboy',
+        bootsStyle: 'cowboyBoots',
+        gear: 'shears',
+      },
+    },
+    {
+      name: 'Colt Hoof',
+      avatar: {
+        skinTone: 'brown',
+        bodyBuild: 'sturdy',
+        hairStyle: 'short',
+        hairColor: 'black',
+        faceStyle: 'cheerful',
+        outfitStyle: 'shearerGear',
+        outfitColor: 'sunflower',
+        hatStyle: 'bandana',
+        bootsStyle: 'cowboyBoots',
+        gear: 'guitar',
+      },
+    },
+  ],
+  equipment_operator: [
+    {
+      name: 'Vera Torque',
+      avatar: {
+        skinTone: 'warm',
+        bodyBuild: 'classic',
+        hairStyle: 'ponytail',
+        hairColor: 'auburn',
+        faceStyle: 'wink',
+        outfitStyle: 'mechanicGear',
+        outfitColor: 'barnRed',
+        hatStyle: 'hardHat',
+        bootsStyle: 'workBoots',
+        gear: 'wrench',
+      },
+    },
+    {
+      name: 'Bo Axle',
+      avatar: {
+        skinTone: 'porcelain',
+        bodyBuild: 'sturdy',
+        hairStyle: 'short',
+        hairColor: 'espresso',
+        faceStyle: 'cheerful',
+        outfitStyle: 'mechanicGear',
+        outfitColor: 'forest',
+        hatStyle: 'cap',
+        bootsStyle: 'workBoots',
+        gear: 'lantern',
+      },
+    },
+  ],
+};
 
 export const MACHINERY_LIST: MachinerySpec[] = Object.values(MACHINERY);
 
