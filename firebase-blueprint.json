@@ -1,0 +1,1246 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrator role assignment keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the administrator."
+        }
+      },
+      "required": ["uid"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private parent account record for a signed-in farmer (no PII stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display label for the farmer account."
+        },
+        "profileCount": {
+          "type": "integer",
+          "description": "Number of synced farmer profiles under this account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account document was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "profileCount", "createdAt", "updatedAt"]
+    },
+    "FarmProfile": {
+      "title": "FarmProfile",
+      "description": "Cloud-synced farm save belonging exclusively to one signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the farmer who owns this save."
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique profile identifier matching the document ID."
+        },
+        "farmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display name of the farmer profile."
+        },
+        "farmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Name of the farm."
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"],
+          "description": "Selected emblem icon for the farm."
+        },
+        "season": {
+          "type": "string",
+          "enum": ["Spring", "Summer", "Autumn", "Winter"],
+          "description": "Current in-game season."
+        },
+        "day": {
+          "type": "integer",
+          "description": "Current day number within the season."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Current farm year."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current farmer level."
+        },
+        "coins": {
+          "type": "number",
+          "description": "Current farm coin balance."
+        },
+        "lastPlayedAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the farm was last played."
+        },
+        "farmData": {
+          "type": "object",
+          "description": "Full native structured FarmState map (plots, animals, barn, machinery, market, stats)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this cloud save was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this cloud save was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "profileId",
+        "farmerName",
+        "farmName",
+        "avatarId",
+        "season",
+        "day",
+        "year",
+        "level",
+        "coins",
+        "lastPlayedAt",
+        "farmData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VisitEvent": {
+      "title": "VisitEvent",
+      "description": "Anonymous, PII-free session visit record readable only by the app owner.",
+      "type": "object",
+      "properties": {
+        "visitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique visit event ID matching the document ID."
+        },
+        "visitorKey": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Random anonymous browser key for counting unique vs returning visitors."
+        },
+        "dayKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Calendar date of visit in YYYY-MM-DD format."
+        },
+        "deviceType": {
+          "type": "string",
+          "enum": ["mobile", "tablet", "desktop"],
+          "description": "Coarse device category."
+        },
+        "isReturning": {
+          "type": "boolean",
+          "description": "True if this anonymous browser has visited Ev's Meadowfarm before."
+        },
+        "isSignedIn": {
+          "type": "boolean",
+          "description": "True if the visitor was signed into Google Cloud Sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the visit was logged."
+        }
+      },
+      "required": [
+        "visitId",
+        "visitorKey",
+        "dayKey",
+        "deviceType",
+        "isReturning",
+        "isSignedIn",
+        "createdAt"
+      ]
+    },
+    "CoFarmerCode": {
+      "title": "CoFarmerCode",
+      "description": "PII-free lookup mapping a farmer's short CF-XXXXXX Co-Farmer code to their Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$",
+          "description": "Human-friendly deterministic Co-Farmer code matching the document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the farmer who owns this code."
+        },
+        "farmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Farmer display name shown when connecting."
+        },
+        "farmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Farm name shown when connecting."
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"],
+          "description": "Farm emblem icon."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code record was last updated."
+        }
+      },
+      "required": ["code", "ownerId", "farmerName", "farmName", "avatarId", "createdAt", "updatedAt"]
+    },
+    "CoFarmerFarm": {
+      "title": "CoFarmerFarm",
+      "description": "Read-only live showcase of a farmer's active farm, readable strictly by the owner and connected Co-Farmers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the farm owner."
+        },
+        "coFarmerCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$",
+          "description": "Owner's Co-Farmer code."
+        },
+        "farmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Farmer display name."
+        },
+        "farmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Farm name."
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"],
+          "description": "Farm emblem icon."
+        },
+        "season": {
+          "type": "string",
+          "enum": ["Spring", "Summer", "Autumn", "Winter"],
+          "description": "Current season."
+        },
+        "day": {
+          "type": "integer",
+          "description": "Current day number."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Current year number."
+        },
+        "weather": {
+          "type": "string",
+          "enum": ["Sunny", "Partly Cloudy", "Rainy", "Warm Breeze", "Crisp Frost"],
+          "description": "Current farm weather."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current farmer level."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Computed Valley Farm Score."
+        },
+        "cropsHarvested": {
+          "type": "integer",
+          "description": "Lifetime crops harvested."
+        },
+        "machinesUnlocked": {
+          "type": "integer",
+          "description": "Count of unlocked farm machinery items."
+        },
+        "animalsOwned": {
+          "type": "integer",
+          "description": "Total live animals owned on the farm."
+        },
+        "dayLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Formatted day label (e.g., Spring Day 3, Yr 1)."
+        },
+        "farmSnapshot": {
+          "type": "object",
+          "description": "Read-only structured snapshot of plots, animals, machinery, barn summary, weather, season, day, year, level, and profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the showcase was first published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the showcase was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "coFarmerCode",
+        "farmerName",
+        "farmName",
+        "avatarId",
+        "season",
+        "day",
+        "year",
+        "weather",
+        "level",
+        "score",
+        "cropsHarvested",
+        "machinesUnlocked",
+        "animalsOwned",
+        "dayLabel",
+        "farmSnapshot",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoFarmerLink": {
+      "title": "CoFarmerLink",
+      "description": "Bidirectional Co-Farmer connection keyed deterministically by sorted UIDs so both players sync immediately.",
+      "type": "object",
+      "properties": {
+        "linkId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deterministic sorted pair ID matching memberAId__memberBId."
+        },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Two-element sorted array [memberAId, memberBId] used for secure array-contains listing."
+        },
+        "initiatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the farmer who initiated the Co-Farmer link."
+        },
+        "memberAId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Lexicographically smaller Firebase Auth UID."
+        },
+        "memberBId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Lexicographically larger Firebase Auth UID."
+        },
+        "memberAFarmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "memberAFarmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "memberAAvatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"]
+        },
+        "memberACode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$"
+        },
+        "memberBFarmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "memberBFarmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "memberBAvatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"]
+        },
+        "memberBCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active"],
+          "description": "Active bidirectional Co-Farmer link status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "linkId",
+        "memberIds",
+        "initiatorId",
+        "memberAId",
+        "memberBId",
+        "memberAFarmerName",
+        "memberAFarmName",
+        "memberAAvatarId",
+        "memberACode",
+        "memberBFarmerName",
+        "memberBFarmName",
+        "memberBAvatarId",
+        "memberBCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoFarmerTrade": {
+      "title": "CoFarmerTrade",
+      "description": "State-machine-protected item/coin trade offer between two connected Co-Farmers.",
+      "type": "object",
+      "properties": {
+        "tradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Two-element array [fromUid, toUid] used for secure array-contains listing."
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromFarmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "fromFarmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "toFarmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "toFarmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "offerKind": {
+          "type": "string",
+          "enum": ["item", "coins"]
+        },
+        "offerItemId": {
+          "type": "string",
+          "enum": [
+            "none",
+            "peas",
+            "strawberries",
+            "lettuce",
+            "corn",
+            "tomatoes",
+            "hay",
+            "pumpkins",
+            "carrots",
+            "wheat",
+            "kale",
+            "eggs",
+            "duckEggs",
+            "milk",
+            "goatMilk",
+            "wool",
+            "horseRides",
+            "yarn",
+            "blanket",
+            "sweater",
+            "socks",
+            "winterHat",
+            "scarf",
+            "gloves"
+          ]
+        },
+        "offerQty": {
+          "type": "integer"
+        },
+        "requestKind": {
+          "type": "string",
+          "enum": ["item", "coins", "gift"]
+        },
+        "requestItemId": {
+          "type": "string",
+          "enum": [
+            "none",
+            "peas",
+            "strawberries",
+            "lettuce",
+            "corn",
+            "tomatoes",
+            "hay",
+            "pumpkins",
+            "carrots",
+            "wheat",
+            "kale",
+            "eggs",
+            "duckEggs",
+            "milk",
+            "goatMilk",
+            "wool",
+            "horseRides",
+            "yarn",
+            "blanket",
+            "sweater",
+            "socks",
+            "winterHat",
+            "scarf",
+            "gloves"
+          ]
+        },
+        "requestQty": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "completed", "declined", "refunded", "cancelled"]
+        },
+        "senderSettled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "tradeId",
+        "memberIds",
+        "fromUid",
+        "toUid",
+        "fromFarmerName",
+        "fromFarmName",
+        "toFarmerName",
+        "toFarmName",
+        "offerKind",
+        "offerItemId",
+        "offerQty",
+        "requestKind",
+        "requestItemId",
+        "requestQty",
+        "status",
+        "senderSettled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmCoFarmerCode": {
+      "title": "FarmCoFarmerCode",
+      "description": "PII-free lookup mapping an individual farmer profile's unique CF-XXXXXX code to its ownerId, profileId, and farmKey so family members sharing one Google account stay completely separate.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "farmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "farmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "farmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "ownerId",
+        "profileId",
+        "farmKey",
+        "farmerName",
+        "farmName",
+        "avatarId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmCoFarmerShowcase": {
+      "title": "FarmCoFarmerShowcase",
+      "description": "Independent per-profile read-only live farm showcase keyed by farmKey so multiple family profiles on one Google account never overwrite each other.",
+      "type": "object",
+      "properties": {
+        "farmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "coFarmerCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$"
+        },
+        "farmerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "farmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"]
+        },
+        "season": {
+          "type": "string",
+          "enum": ["Spring", "Summer", "Autumn", "Winter"]
+        },
+        "day": { "type": "integer" },
+        "year": { "type": "integer" },
+        "weather": {
+          "type": "string",
+          "enum": ["Sunny", "Partly Cloudy", "Rainy", "Warm Breeze", "Crisp Frost"]
+        },
+        "level": { "type": "integer" },
+        "score": { "type": "integer" },
+        "cropsHarvested": { "type": "integer" },
+        "machinesUnlocked": { "type": "integer" },
+        "animalsOwned": { "type": "integer" },
+        "dayLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "farmSnapshot": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "farmKey",
+        "ownerId",
+        "profileId",
+        "coFarmerCode",
+        "farmerName",
+        "farmName",
+        "avatarId",
+        "season",
+        "day",
+        "year",
+        "weather",
+        "level",
+        "score",
+        "cropsHarvested",
+        "machinesUnlocked",
+        "animalsOwned",
+        "dayLabel",
+        "farmSnapshot",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmCoFarmerLink": {
+      "title": "FarmCoFarmerLink",
+      "description": "Bidirectional Co-Farmer relationship keyed by sorted farmKeys so individual profiles (even under a shared family Google account) connect and sync independently.",
+      "type": "object",
+      "properties": {
+        "linkId": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberFarmKeys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "memberOwnerIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "initiatorOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "initiatorFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "memberAFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "memberAOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberAProfileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberAFarmerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "memberAFarmName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "memberAAvatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"]
+        },
+        "memberACode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$"
+        },
+        "memberBFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "memberBOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberBProfileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberBFarmerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "memberBFarmName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "memberBAvatarId": {
+          "type": "string",
+          "enum": ["sunflower", "barn", "tractor", "chick", "strawberry", "cow", "pig", "sheep", "horse", "duck", "owl", "dog", "goat", "pumpkin", "carrot"]
+        },
+        "memberBCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 9,
+          "pattern": "^CF-[A-Z0-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "linkId",
+        "memberFarmKeys",
+        "memberOwnerIds",
+        "initiatorOwnerId",
+        "initiatorFarmKey",
+        "memberAFarmKey",
+        "memberAOwnerId",
+        "memberAProfileId",
+        "memberAFarmerName",
+        "memberAFarmName",
+        "memberAAvatarId",
+        "memberACode",
+        "memberBFarmKey",
+        "memberBOwnerId",
+        "memberBProfileId",
+        "memberBFarmerName",
+        "memberBFarmName",
+        "memberBAvatarId",
+        "memberBCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmCoFarmerAccess": {
+      "title": "FarmCoFarmerAccess",
+      "description": "Atomically synchronized showcase read-grant pointer tying viewerUid to targetFarmKey via an active FarmCoFarmerLink.",
+      "type": "object",
+      "properties": {
+        "accessId": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "viewerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "linkId": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "accessId",
+        "viewerUid",
+        "targetOwnerId",
+        "targetFarmKey",
+        "linkId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmCoFarmerTrade": {
+      "title": "FarmCoFarmerTrade",
+      "description": "Profile-scoped escrowed trade offer between two linked Co-Farmer profiles so gifts/trades always arrive at the exact intended farmer profile.",
+      "type": "object",
+      "properties": {
+        "tradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberFarmKeys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "memberOwnerIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "fromFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "fromOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "toOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromFarmerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fromFarmName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "toFarmerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "toFarmName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "offerKind": { "type": "string", "enum": ["item", "coins"] },
+        "offerItemId": {
+          "type": "string",
+          "enum": [
+            "none",
+            "peas",
+            "strawberries",
+            "lettuce",
+            "corn",
+            "tomatoes",
+            "hay",
+            "pumpkins",
+            "carrots",
+            "wheat",
+            "kale",
+            "eggs",
+            "duckEggs",
+            "milk",
+            "goatMilk",
+            "wool",
+            "horseRides",
+            "yarn",
+            "blanket",
+            "sweater",
+            "socks",
+            "winterHat",
+            "scarf",
+            "gloves"
+          ]
+        },
+        "offerQty": { "type": "integer" },
+        "requestKind": { "type": "string", "enum": ["item", "coins", "gift"] },
+        "requestItemId": {
+          "type": "string",
+          "enum": [
+            "none",
+            "peas",
+            "strawberries",
+            "lettuce",
+            "corn",
+            "tomatoes",
+            "hay",
+            "pumpkins",
+            "carrots",
+            "wheat",
+            "kale",
+            "eggs",
+            "duckEggs",
+            "milk",
+            "goatMilk",
+            "wool",
+            "horseRides",
+            "yarn",
+            "blanket",
+            "sweater",
+            "socks",
+            "winterHat",
+            "scarf",
+            "gloves"
+          ]
+        },
+        "requestQty": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "completed", "declined", "refunded", "cancelled"]
+        },
+        "senderSettled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tradeId",
+        "memberFarmKeys",
+        "memberOwnerIds",
+        "fromFarmKey",
+        "fromOwnerId",
+        "toFarmKey",
+        "toOwnerId",
+        "fromFarmerName",
+        "fromFarmName",
+        "toFarmerName",
+        "toFarmName",
+        "offerKind",
+        "offerItemId",
+        "offerQty",
+        "requestKind",
+        "requestItemId",
+        "requestQty",
+        "status",
+        "senderSettled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FarmCoFarmerGift": {
+      "title": "FarmCoFarmerGift",
+      "description": "Free daily porch gift box left at a linked Co-Farmer's farm gate (1 per sender-recipient pair per day).",
+      "type": "object",
+      "properties": {
+        "giftId": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberFarmKeys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "memberOwnerIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "fromFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "fromOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toFarmKey": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9\\-]+$"
+        },
+        "toOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromFarmerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fromFarmName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "giftType": {
+          "type": "string",
+          "enum": ["heirloom_seeds", "animal_treats", "knitted_scarf"]
+        },
+        "dayKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unopened", "claimed"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "giftId",
+        "memberFarmKeys",
+        "memberOwnerIds",
+        "fromFarmKey",
+        "fromOwnerId",
+        "toFarmKey",
+        "toOwnerId",
+        "fromFarmerName",
+        "fromFarmName",
+        "giftType",
+        "dayKey",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Server-managed admin registry; client writes are always denied."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Parent user account document for each signed-in player."
+    },
+    "/users/{userId}/farms/{profileId}": {
+      "schema": { "$ref": "#/entities/FarmProfile" },
+      "description": "Private cloud-saved farmer profiles belonging strictly to userId."
+    },
+    "/visits/{visitId}": {
+      "schema": { "$ref": "#/entities/VisitEvent" },
+      "description": "Write-once anonymous visit log readable exclusively by the verified app owner."
+    },
+    "/coFarmerCodes/{code}": {
+      "schema": { "$ref": "#/entities/CoFarmerCode" },
+      "description": "Legacy exact-match lookup from CF-XXXXXX code to owner UID (no list queries allowed)."
+    },
+    "/coFarmerFarms/{ownerId}": {
+      "schema": { "$ref": "#/entities/CoFarmerFarm" },
+      "description": "Legacy UID-keyed read-only live farm showcase."
+    },
+    "/coFarmerLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/CoFarmerLink" },
+      "description": "Legacy UID-keyed bidirectional Co-Farmer relationship."
+    },
+    "/coFarmerTrades/{tradeId}": {
+      "schema": { "$ref": "#/entities/CoFarmerTrade" },
+      "description": "Legacy UID-keyed Co-Farmer trade offers."
+    },
+    "/farmCoFarmerCodes/{code}": {
+      "schema": { "$ref": "#/entities/FarmCoFarmerCode" },
+      "description": "Per-profile exact-match lookup from CF-XXXXXX code to farmKey and ownerId (never listable)."
+    },
+    "/farmCoFarmerShowcases/{farmKey}": {
+      "schema": { "$ref": "#/entities/FarmCoFarmerShowcase" },
+      "description": "Independent per-profile read-only live farm showcase readable only by its owner and linked Co-Farmers."
+    },
+    "/farmCoFarmerLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/FarmCoFarmerLink" },
+      "description": "Bidirectional per-profile Co-Farmer link keyed by sorted farmKeys so family profiles under one Google account sync separately."
+    },
+    "/farmCoFarmerAccess/{accessId}": {
+      "schema": { "$ref": "#/entities/FarmCoFarmerAccess" },
+      "description": "Atomically synchronized showcase read-grant pointer verified against live farmCoFarmerLinks."
+    },
+    "/farmCoFarmerTrades/{tradeId}": {
+      "schema": { "$ref": "#/entities/FarmCoFarmerTrade" },
+      "description": "Profile-scoped escrowed Co-Farmer trade offers with strict state-machine locking."
+    },
+    "/farmCoFarmerGifts/{giftId}": {
+      "schema": { "$ref": "#/entities/FarmCoFarmerGift" },
+      "description": "Free daily porch gift boxes left at a linked Co-Farmer's gate, keyed by sender, recipient, and day."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Meadowbrook Farm",
+  "description": "A realistic, kid-friendly farming simulation game teaching seasonal planting, animal care, farm machinery progression, and market economics with offline travel play and a friends leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

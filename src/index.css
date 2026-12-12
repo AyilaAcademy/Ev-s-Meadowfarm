@@ -1,0 +1,327 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 3px solid #D97706;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom warm wood scrollbar for modals & profile lists */
+.farm-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(92, 64, 42, 0.42) rgba(92, 64, 42, 0.1);
+}
+.farm-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.farm-scroll::-webkit-scrollbar-track {
+  background: rgba(92, 64, 42, 0.1);
+  border-radius: 999px;
+}
+.farm-scroll::-webkit-scrollbar-thumb {
+  background: rgba(92, 64, 42, 0.42);
+  border-radius: 999px;
+}
+
+@keyframes farm-sparkle-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.72) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(12deg);
+  }
+}
+
+@keyframes farm-sparkle-burst {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.35) rotate(-18deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.22) rotate(8deg);
+  }
+  75% {
+    opacity: 0.92;
+    transform: translateY(-14px) scale(1.02) rotate(16deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.5) rotate(24deg);
+  }
+}
+
+.sparkle-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: farm-sparkle-twinkle 2.1s ease-in-out infinite;
+}
+
+.sparkle-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: farm-sparkle-burst 1.65s ease-out forwards;
+}
+
+@keyframes hen-grain-dissipate {
+  0% {
+    opacity: 1;
+    transform: translate(0px, 0px) scale(1) rotate(0deg);
+  }
+  35% {
+    opacity: 0.95;
+    transform: translate(var(--dx, 0px), var(--dy, -10px)) scale(1.08) rotate(18deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx, 0px) * 1.9), calc(var(--dy, -10px) * 2.1)) scale(0.25) rotate(48deg);
+  }
+}
+
+@keyframes hen-water-dissipate {
+  0% {
+    opacity: 0.95;
+    transform: translate(0px, 0px) scale(0.75);
+  }
+  40% {
+    opacity: 0.95;
+    transform: translate(var(--dx, 0px), -12px) scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx, 0px) * 1.7), -26px) scale(0.35);
+  }
+}
+
+@keyframes hen-brush-sweep {
+  0% {
+    opacity: 0;
+    transform: translate(-34px, 8px) rotate(-18deg) scale(0.85);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-24px, 2px) rotate(-12deg) scale(1.04);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(26px, -8px) rotate(12deg) scale(1.05);
+  }
+  64% {
+    opacity: 1;
+    transform: translate(-18px, 6px) rotate(-10deg) scale(1.03);
+  }
+  86% {
+    opacity: 0.9;
+    transform: translate(22px, -10px) rotate(14deg) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(34px, -18px) rotate(22deg) scale(0.75);
+  }
+}
+
+@keyframes hen-feed-mound-drain {
+  0% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  45% {
+    opacity: 0.72;
+    transform: translateY(-2px) scale(0.74);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.2);
+  }
+}
+
+@keyframes hen-water-level-drain {
+  0% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  55% {
+    opacity: 0.8;
+    transform: translateY(6px) scale(0.84, 0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(13px) scale(0.55, 0.25);
+  }
+}
+
+.hen-grain-dissipate {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hen-grain-dissipate 0.85s ease-out forwards;
+}
+
+.hen-feed-mound-drain {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hen-feed-mound-drain 0.78s ease-out forwards;
+}
+
+.hen-water-dissipate {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hen-water-dissipate 0.85s ease-out forwards;
+}
+
+.hen-water-level-drain {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hen-water-level-drain 0.8s ease-in forwards;
+}
+
+.hen-brush-sweep {
+  transform-origin: center;
+  animation: hen-brush-sweep 0.95s ease-in-out forwards;
+}
+
+@keyframes duck-pond-swim {
+  0% {
+    transform: translate(-38px, 4px) scaleX(1);
+  }
+  22% {
+    transform: translate(0px, -4px) scaleX(1);
+  }
+  44% {
+    transform: translate(38px, 3px) scaleX(1);
+  }
+  50% {
+    transform: translate(38px, 3px) scaleX(-1);
+  }
+  72% {
+    transform: translate(0px, -3px) scaleX(-1);
+  }
+  94% {
+    transform: translate(-38px, 4px) scaleX(-1);
+  }
+  100% {
+    transform: translate(-38px, 4px) scaleX(1);
+  }
+}
+
+@keyframes duck-pond-ripple {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+.duck-swim-glide {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duck-pond-swim 9.5s ease-in-out infinite;
+}
+
+.duck-ripple-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: duck-pond-ripple 2.8s ease-in-out infinite;
+}
+
+@keyframes wool-wheel-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(1080deg);
+  }
+}
+
+@keyframes wool-treadle-rock {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  25% {
+    transform: rotate(8deg);
+  }
+  50% {
+    transform: rotate(-7deg);
+  }
+  75% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes wool-yarn-wind {
+  0% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.wool-wheel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wool-wheel-spin 1.15s cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+}
+
+.wool-treadle-rock {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: wool-treadle-rock 1.15s ease-in-out forwards;
+}
+
+.wool-yarn-wind {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wool-yarn-wind 0.9s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duck-swim-glide,
+  .duck-ripple-pulse,
+  .wool-wheel-spin,
+  .wool-treadle-rock,
+  .wool-yarn-wind {
+    animation: none;
+  }
+}
