@@ -60,7 +60,7 @@ import {
   WeatherIcon,
 } from './components/FarmModals';
 import { CustomFarmerPortrait } from './components/CustomFarmerAvatar';
-import { FarmhandIcon, FarmhouseIcon, FarmWorkerIcon, ScarecrowIcon } from './components/FarmIcons';
+import { FarmhandIcon, FarmWorkerIcon, ScarecrowIcon } from './components/FarmIcons';
 import { HenHouseScreen } from './components/HenHouseScreen';
 import { HorseRodeoModal } from './components/HorseRodeoModal';
 import { LeaderboardModal, TradeDraftPayload } from './components/LeaderboardModal';
@@ -75,6 +75,8 @@ import { auth, googleProvider, isOwnerAdminUser } from './firebase';
 import { farmAudio, FarmSfxType } from './game/audio';
 import {
   deleteFarmProfileFromCloud,
+  exportFarmBackupCode,
+  importFarmBackupCode,
   recordAnonymousVisit,
   saveFarmProfileToCloud,
   syncUserFarmsWithCloud,
@@ -345,6 +347,8 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authBusy, setAuthBusy] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<AuthNoticeInfo | null>(null);
+  const [cloudSyncBusy, setCloudSyncBusy] = useState<boolean>(false);
+  const [cloudSyncSummary, setCloudSyncSummary] = useState<string | null>(null);
   const authUserRef = useRef<User | null>(null);
   const farmRef = useRef<FarmState | null>(farm);
   const screenRef = useRef<GameScreen>(screen);
@@ -497,6 +501,107 @@ export default function App() {
     };
   }, []);
 
+  const runCloudSync = useCallback(
+    async (user: User, manualTrigger = false) => {
+      if (!user.emailVerified) {
+        setCloudSyncSummary('Please verify your Google email to use Cloud Save.');
+        return;
+      }
+      setCloudSyncBusy(true);
+      setCloudSyncSummary('Syncing with Google Cloud...');
+      try {
+        const localRecords = getAllLocalProfileRecords();
+        const activeFarm = farmRef.current;
+        if (activeFarm && screenRef.current === 'PLAYING') {
+          const existingLocalTs = localRecords[activeFarm.profile.id]?.lastPlayedAt;
+          localRecords[activeFarm.profile.id] = {
+            state: activeFarm,
+            lastPlayedAt: existingLocalTs ?? Date.now(),
+          };
+        }
+
+        const result = await syncUserFarmsWithCloud(user, localRecords);
+        mergeExternalProfileRecords(result.merged);
+        const summaries = loadProfileSummaries();
+        setProfileSummaries(summaries);
+
+        if (activeFarm) {
+          const syncedActive = result.merged[activeFarm.profile.id];
+          if (syncedActive && result.restoredCount > 0) {
+            setFarm(syncedActive.state);
+          }
+        } else if (summaries.length > 0) {
+          setFarm(loadProfileState(summaries[0].id));
+        }
+
+        // Publish per-profile Co-Farmer codes & showcases for all profiles on this Google account
+        void publishAllProfilesCoFarmerPresence(user, result.merged);
+
+        if (result.cloudCount > 0) {
+          const msg =
+            result.restoredCount > 0
+              ? `Loaded ${result.restoredCount} farm${result.restoredCount === 1 ? '' : 's'} from Google Cloud!`
+              : `Synced · ${summaries.length} farm${summaries.length === 1 ? '' : 's'} backed up in Google Cloud`;
+          setCloudSyncSummary(msg);
+          if (manualTrigger || result.restoredCount > 0) {
+            showToast(msg);
+          }
+        } else if (result.uploadedCount > 0) {
+          const msg = `Backed up ${result.uploadedCount} farm${result.uploadedCount === 1 ? '' : 's'} to Google Cloud`;
+          setCloudSyncSummary(msg);
+          if (manualTrigger) {
+            showToast(msg);
+          }
+        } else {
+          const msg = 'No cloud saves found under this Google account in this app yet.';
+          setCloudSyncSummary(msg);
+          if (manualTrigger) {
+            showToast(msg);
+          }
+        }
+      } catch (err) {
+        console.error('Cloud profile sync failed:', err);
+        setCloudSyncSummary('Cloud sync paused — tap Sync Now to retry.');
+        if (manualTrigger) {
+          showToast('Could not reach Google Cloud right now. Check your connection and tap Sync Now.');
+        }
+      } finally {
+        setCloudSyncBusy(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleImportBackupCode = useCallback(
+    (rawCode: string): { ok: boolean; message: string } => {
+      const restored = importFarmBackupCode(rawCode);
+      if (!restored) {
+        return {
+          ok: false,
+          message: 'That backup code was not recognized. Make sure you copied the full EVFARM1:... code.',
+        };
+      }
+      saveProfileState(restored);
+      const updatedSummaries = loadProfileSummaries();
+      setProfileSummaries(updatedSummaries);
+      setFarm(restored);
+      const user = authUserRef.current;
+      if (user && user.emailVerified) {
+        void saveFarmProfileToCloud(user, restored, Date.now(), updatedSummaries.length).catch((err) => {
+          console.error('Cloud upload after backup import failed:', err);
+        });
+        void publishCoFarmerPresence(user, restored).catch((err) => {
+          console.error('Co-Farmer publish after backup import failed:', err);
+        });
+      }
+      farmAudio.playSfx('coin');
+      const msg = `Restored ${restored.profile.farmerName}'s farm (Lv ${restored.level}, $${restored.coins})!`;
+      showToast(msg);
+      return { ok: true, message: msg };
+    },
+    [showToast]
+  );
+
   // Subscribe to Firebase Auth, record anonymous visit, and sync user's private cloud farms
   useEffect(() => {
     let visitRecorded = false;
@@ -513,32 +618,13 @@ export default function App() {
 
       if (user && user.emailVerified) {
         setAuthNotice(null);
-        void (async () => {
-          try {
-            const localRecords = getAllLocalProfileRecords();
-            if (farmRef.current && screenRef.current === 'PLAYING') {
-              localRecords[farmRef.current.profile.id] = {
-                state: farmRef.current,
-                lastPlayedAt: Date.now(),
-              };
-            }
-            const merged = await syncUserFarmsWithCloud(user, localRecords);
-            mergeExternalProfileRecords(merged);
-            const summaries = loadProfileSummaries();
-            setProfileSummaries(summaries);
-            if (!farmRef.current && summaries.length > 0) {
-              setFarm(loadProfileState(summaries[0].id));
-            }
-            // Publish per-profile Co-Farmer codes & showcases for all profiles on this Google account
-            void publishAllProfilesCoFarmerPresence(user, merged);
-          } catch (err) {
-            console.error('Cloud profile sync failed:', err);
-          }
-        })();
+        void runCloudSync(user, false);
+      } else {
+        setCloudSyncSummary(null);
       }
     });
     return () => unsubscribe();
-  }, []);
+  }, [runCloudSync]);
 
   // Complete full-page Google Sign-In redirect results on mobile phones
   useEffect(() => {
@@ -3013,6 +3099,8 @@ export default function App() {
           authUser={authUser}
           authBusy={authBusy}
           authNotice={authNotice}
+          cloudSyncBusy={cloudSyncBusy}
+          cloudSyncSummary={cloudSyncSummary}
           isOwnerAdmin={isOwnerAdmin}
           showCreateProfile={showCreateProfile}
           onChangeShowCreateProfile={setShowCreateProfile}
@@ -3025,6 +3113,8 @@ export default function App() {
           onSignInGoogleRedirect={() => void handleSignInGoogleRedirect()}
           onDismissAuthNotice={() => setAuthNotice(null)}
           onSignOutGoogle={() => void handleSignOutGoogle()}
+          onSyncCloudNow={authUser ? () => void runCloudSync(authUser, true) : undefined}
+          onImportBackupCode={handleImportBackupCode}
           onOpenVisitors={() => setActiveModal('visitors')}
           onOpenLeaderboard={() => setActiveModal('leaderboard')}
           onOpenContact={() => setActiveModal('contact')}
@@ -3217,82 +3307,38 @@ export default function App() {
       onPointerDownCapture={handleRootPointerDownCapture}
       className="relative flex flex-col w-full h-dvh overflow-hidden select-none bg-[#F4EFE4]"
     >
-      {/* COMPACT IN-FLOW TOP BAR (Never overlaps playfield) */}
-      <header className="shrink-0 z-30 border-b border-[#DFD2B8] bg-[#FBF7EE] px-2.5 sm:px-4 py-1.5 text-[#2B241A]">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
-          {/* Left: Farmhouse Back-to-Fields, Farmer Avatar, Farm Title, Wallet, Lv, Day Phase Countdown & Chores */}
-          <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1 min-w-0">
-            <button
-              type="button"
-              onClick={handleGoToFieldsFromAnywhere}
-              title={activeTab === 'fields' ? 'You are at the Fields & Farmhouse' : 'Back to Fields & Farmhouse'}
-              aria-label="Back to Fields"
-              className={`min-h-[40px] px-2 sm:px-2.5 py-1 rounded-xl border-2 inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                activeTab === 'fields'
-                  ? 'border-[#C9B99B] bg-[#F5EFE0] text-[#263A1F] hover:bg-[#ECE2CC]'
-                  : 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24] hover:bg-[#DFF1DA] shadow-xs ring-2 ring-[#2D5A27]/20'
-              }`}
-            >
-              <FarmhouseIcon className="w-7 h-7 shrink-0" />
-              <span className="text-xs font-extrabold leading-none">
-                {activeTab === 'fields' ? 'Fields' : 'Back to Fields'}
+      {/* COMPACT SINGLE-LINE TOP BAR (Never overlaps playfield) */}
+      <header className="shrink-0 z-30 border-b border-[#DFD2B8] bg-[#FBF7EE] px-2 sm:px-4 py-1.5 text-[#2B241A]">
+        <div className="max-w-7xl mx-auto flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2.5 min-w-0">
+          {/* Left: Ev's Meadowfarm + Worth, Level & Day Phase Countdown on one clean line */}
+          <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span className="font-[var(--font-display)] text-xs sm:text-sm md:text-base font-bold text-[#263A1F] leading-none whitespace-nowrap truncate min-w-0 shrink">
+              Ev&apos;s Meadowfarm
+            </span>
+
+            <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B5B4A] whitespace-nowrap shrink-0">
+              <span aria-hidden="true">·</span>
+              <span>
+                {farm.season} Day {farm.day}, Yr {farm.year}
               </span>
-            </button>
+              <WeatherIcon weather={farm.weather} className="w-3.5 h-3.5 shrink-0" />
+            </span>
 
-            <button
-              type="button"
-              onClick={() => {
-                farmAudio.playSfx('click');
-                setPauseInitialEditTab('farmer');
-                setActiveModal('pause');
-              }}
-              title={`Dress up ${farm.profile.farmerName}'s overalls, hat & cowboy boots`}
-              aria-label={`Customize ${farm.profile.farmerName}'s outfit, hat, and boots`}
-              className="min-h-[40px] pl-1 pr-2.5 py-0.5 rounded-xl border border-[#D5C6AA] bg-white hover:bg-[#F5EFE0] hover:border-[#B69F78] inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 shadow-xs"
-            >
-              <div className="w-8 h-10 rounded-lg bg-[#EBF6E7] border border-[#C5DCBE] flex items-center justify-center shrink-0 overflow-hidden">
-                <CustomFarmerPortrait
-                  farmer={farm.profile.customFarmer}
-                  className="w-8 h-10"
-                  showBackdrop={false}
-                />
-              </div>
-              <div className="text-left min-w-0">
-                <div className="font-[var(--font-display)] text-xs sm:text-sm font-bold text-[#263A1F] leading-tight truncate max-w-[110px] sm:max-w-[140px]">
-                  {farm.profile.farmerName}
-                </div>
-                <div className="text-[10px] font-bold text-[#7C5A34] leading-tight">
-                  Dress Up
-                </div>
-              </div>
-            </button>
+            <div className="h-4 w-px bg-[#E3D7C1] shrink-0 hidden sm:block" />
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-[var(--font-display)] text-sm sm:text-base font-bold text-[#263A1F] leading-tight truncate">
-                  Ev&apos;s Meadowfarm
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-[#6B5B4A]">
-                <span>
-                  {farm.season} Day {farm.day} · Yr {farm.year}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <WeatherIcon weather={farm.weather} className="w-3.5 h-3.5" />
-                  <span>{farm.weather}</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="h-5 w-px bg-[#E3D7C1] hidden sm:block" />
-
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-xs sm:text-sm font-bold">
-              <div className="font-[var(--font-mono)] text-[#2D5A27] tabular-nums" title="Farm Coins">
+            <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-bold shrink-0">
+              <div
+                className="font-[var(--font-mono)] text-[#2D5A27] tabular-nums whitespace-nowrap shrink-0"
+                title="Farm Coins"
+              >
                 ${farm.coins}
               </div>
-              <div className="flex items-center gap-1 text-[#78350F] tabular-nums" title={getRankTitle(farm.level)}>
-                <Award className="w-4 h-4 text-[#D97706]" />
+
+              <div
+                className="inline-flex items-center gap-0.5 sm:gap-1 text-[#78350F] tabular-nums whitespace-nowrap shrink-0"
+                title={getRankTitle(farm.level)}
+              >
+                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#D97706] shrink-0" />
                 <span>Lv {farm.level}</span>
               </div>
 
@@ -3302,12 +3348,12 @@ export default function App() {
                   farmAudio.playSfx('click');
                   showToast(
                     nextDayClock && dayPhaseInfo
-                      ? `${dayPhaseInfo.label} on the farm · ${dayPhaseInfo.nextPhaseLabel} in ${dayPhaseInfo.nextPhaseShortCountdown} · Sunrise in ${nextDayClock.longLabel}!`
-                      : 'A new farm morning arrives every 4 hours with a Patient Farmer Bonus!'
+                      ? `${farm.season} Day ${farm.day} (Yr ${farm.year}) · ${farm.weather} · ${dayPhaseInfo.label} · ${dayPhaseInfo.nextPhaseLabel} in ${dayPhaseInfo.nextPhaseShortCountdown} · Sunrise in ${nextDayClock.longLabel}!`
+                      : `${farm.season} Day ${farm.day} · ${farm.weather} · A new farm morning arrives every 4 hours!`
                   );
                 }}
-                title="Morning, Afternoon & Night progress across each 4-hour farm day"
-                className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap font-[var(--font-mono)] tabular-nums ${
+                title={`${farm.season} Day ${farm.day}, Yr ${farm.year} · ${farm.weather} · Morning, Afternoon & Night progress`}
+                className={`h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 font-[var(--font-mono)] tabular-nums ${
                   farm.tutorialActive && farm.tutorialStep === 4
                     ? 'border border-[#D97706] bg-[#FEF3C7] text-[#92400E] ring-2 ring-[#F59E0B]/60'
                     : dayPhaseInfo?.phase === 'night'
@@ -3325,23 +3371,8 @@ export default function App() {
                   <Sun className="w-3.5 h-3.5 text-[#2D5A27] shrink-0" />
                 )}
                 <span>{dayPhaseInfo?.label ?? 'Morning'}</span>
-                <span aria-hidden="true">·</span>
                 <span>{nextDayClock?.shortLabel ?? '4h 00m'}</span>
               </button>
-
-              {!farm.tutorialActive && (
-                <DailyFarmGuide
-                  variant="headerButton"
-                  state={farm}
-                  activeTab={activeTab}
-                  nowMs={nowMs}
-                  nextDayCountdown={nextDayClock?.shortLabel}
-                  onExecuteAction={handleDailyGuideAction}
-                  onClaimTodoReward={handleClaimDailyTodo}
-                  onClaimPhaseBonus={handleClaimPhaseBonus}
-                  onClaimDailyStar={handleClaimDailyStar}
-                />
-              )}
 
               {unopenedPorchGifts.length > 0 && (
                 <button
@@ -3359,10 +3390,11 @@ export default function App() {
                     }, 80);
                   }}
                   title="Open Co-Farmer Gift Box waiting on your farm porch"
-                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#BE185D] hover:bg-[#9D174D] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                  className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl bg-[#BE185D] hover:bg-[#9D174D] text-[11px] sm:text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
                 >
-                  <Gift className="w-4 h-4 shrink-0" />
-                  <span>Porch Gift ({unopenedPorchGifts.length})</span>
+                  <Gift className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden lg:inline">Porch Gift</span>
+                  <span>({unopenedPorchGifts.length})</span>
                 </button>
               )}
 
@@ -3374,17 +3406,32 @@ export default function App() {
                     setOpenCareHut(true);
                   }}
                   title="Visit Cozy Animal Care Hut"
-                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+                  className="h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-[11px] sm:text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
                 >
-                  <HeartPulse className="w-4 h-4 shrink-0" />
-                  <span>Care Hut ({illAnimalsCount})</span>
+                  <HeartPulse className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden lg:inline">Care Hut</span>
+                  <span>({illAnimalsCount})</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Right: Almanac & Three-Bar Dropdown Menu (Sound, Install, Share & Menu inside) */}
-          <div className="flex items-center gap-1.5 ml-auto">
+          {/* Right: Chores, Almanac & Three-Bar Dropdown Menu (Sound, Install, Share & Menu inside) */}
+          <div className="flex flex-nowrap items-center gap-1 sm:gap-1.5 shrink-0">
+            {!farm.tutorialActive && (
+              <DailyFarmGuide
+                variant="headerButton"
+                state={farm}
+                activeTab={activeTab}
+                nowMs={nowMs}
+                nextDayCountdown={nextDayClock?.shortLabel}
+                onExecuteAction={handleDailyGuideAction}
+                onClaimTodoReward={handleClaimDailyTodo}
+                onClaimPhaseBonus={handleClaimPhaseBonus}
+                onClaimDailyStar={handleClaimDailyStar}
+              />
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -3394,13 +3441,13 @@ export default function App() {
               }}
               title="Seasonal Planting Almanac"
               aria-label="Seasonal Planting Almanac"
-              className="min-h-[36px] min-w-[36px] px-2.5 py-1 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="h-8 sm:h-9 min-w-[32px] sm:min-w-[36px] px-2 sm:px-2.5 rounded-xl border border-[#D5C6AA] bg-white text-xs font-bold text-[#2B241A] hover:bg-[#F3EBD8] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <BookOpen className="w-4 h-4 text-[#2D5A27]" />
-              <span className="hidden sm:inline">Almanac</span>
+              <BookOpen className="w-4 h-4 text-[#2D5A27] shrink-0" />
+              <span className="hidden md:inline">Almanac</span>
             </button>
 
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -3410,7 +3457,7 @@ export default function App() {
                 aria-label="Farm Menu"
                 aria-expanded={menuDropdownOpen}
                 aria-haspopup="menu"
-                className={`min-h-[36px] min-w-[36px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                className={`h-8 sm:h-9 w-8 sm:w-9 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                   menuDropdownOpen
                     ? 'border-[#2D5A27] bg-[#ECF8E9] text-[#1E4E24]'
                     : 'border-[#D5C6AA] bg-white text-[#2B241A] hover:bg-[#F3EBD8]'
@@ -4524,6 +4571,8 @@ export default function App() {
           cloudAccountLabel={authUser ? authUser.displayName || authUser.email : null}
           authBusy={authBusy}
           authNotice={authNotice}
+          cloudSyncBusy={cloudSyncBusy}
+          cloudSyncSummary={cloudSyncSummary}
           isOwnerAdmin={isOwnerAdmin}
           onUpdateProfile={(updates) => handleUpdateProfile(farm.profile.id, updates)}
           onToggleMusic={handleToggleMusic}
@@ -4538,6 +4587,9 @@ export default function App() {
           onSignInGoogleRedirect={() => void handleSignInGoogleRedirect()}
           onDismissAuthNotice={() => setAuthNotice(null)}
           onSignOutGoogle={() => void handleSignOutGoogle()}
+          onSyncCloudNow={authUser ? () => void runCloudSync(authUser, true) : undefined}
+          onExportBackupCode={() => exportFarmBackupCode(farm)}
+          onImportBackupCode={handleImportBackupCode}
           onOpenVisitors={() => {
             setPauseInitialEditTab(undefined);
             setActiveModal('visitors');

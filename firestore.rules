@@ -212,7 +212,7 @@ service cloud.firestore {
         data.lastPlayedAt is int &&
         data.lastPlayedAt >= 0 &&
         data.farmData is map &&
-        data.farmData.keys().size() <= 70 &&
+        data.farmData.keys().size() <= 120 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }

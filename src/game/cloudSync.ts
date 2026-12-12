@@ -246,17 +246,34 @@ export async function deleteFarmProfileFromCloud(
   }
 }
 
+export interface CloudSyncResult {
+  merged: Record<string, { state: FarmState; lastPlayedAt: number }>;
+  cloudCount: number;
+  restoredCount: number;
+  uploadedCount: number;
+}
+
 export async function syncUserFarmsWithCloud(
   user: User,
   localRecords: Record<string, { state: FarmState; lastPlayedAt: number }>
-): Promise<Record<string, { state: FarmState; lastPlayedAt: number }>> {
-  if (!user.emailVerified) return localRecords;
+): Promise<CloudSyncResult> {
+  if (!user.emailVerified) {
+    return {
+      merged: localRecords,
+      cloudCount: 0,
+      restoredCount: 0,
+      uploadedCount: 0,
+    };
+  }
 
   await ensureUserAccountDoc(user, Object.keys(localRecords).length);
 
   const listPath = `users/${user.uid}/farms`;
   const merged: Record<string, { state: FarmState; lastPlayedAt: number }> = { ...localRecords };
   const cloudTimestamps = new Map<string, number>();
+  let cloudCount = 0;
+  let restoredCount = 0;
+  let uploadedCount = 0;
 
   let knownSet = knownCloudFarmIdsByUser.get(user.uid);
   if (!knownSet) {
@@ -282,9 +299,13 @@ export async function syncUserFarmsWithCloud(
 
       const rawFarm = data.farmData as FarmState | undefined;
       if (rawFarm && Array.isArray(rawFarm.plots) && rawFarm.plots.length > 0) {
+        cloudCount++;
         const hydrated = normalizeLoadedFarmForSync(rawFarm);
         const localRec = merged[id];
         if (!localRec || cloudLastPlayed >= localRec.lastPlayedAt) {
+          if (!localRec || cloudLastPlayed > localRec.lastPlayedAt) {
+            restoredCount++;
+          }
           merged[id] = {
             state: {
               ...hydrated,
@@ -300,7 +321,9 @@ export async function syncUserFarmsWithCloud(
       }
     });
   } catch (error) {
-    if (isOfflineError(error)) return merged;
+    if (isOfflineError(error)) {
+      return { merged, cloudCount, restoredCount, uploadedCount };
+    }
     handleFirestoreError(error, OperationType.LIST, listPath);
   }
 
@@ -309,12 +332,86 @@ export async function syncUserFarmsWithCloud(
   for (const [id, rec] of Object.entries(merged)) {
     const cloudTs = cloudTimestamps.get(id);
     if (cloudTs === undefined || rec.lastPlayedAt > cloudTs) {
-      await saveFarmProfileToCloud(user, rec.state, rec.lastPlayedAt, totalCount);
+      const saved = await saveFarmProfileToCloud(user, rec.state, rec.lastPlayedAt, totalCount);
+      if (saved) {
+        uploadedCount++;
+      }
     }
   }
 
   await ensureUserAccountDoc(user, totalCount);
-  return merged;
+  return { merged, cloudCount, restoredCount, uploadedCount };
+}
+
+const BACKUP_PREFIX = 'EVFARM1:';
+
+function utf8ToBase64(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToUtf8(base64: string): string {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function exportFarmBackupCode(state: FarmState): string {
+  const cleanState = stripUndefinedDeep(state);
+  const payload = JSON.stringify({
+    v: 1,
+    exportedAt: Date.now(),
+    state: cleanState,
+  });
+  return `${BACKUP_PREFIX}${utf8ToBase64(payload)}`;
+}
+
+export function importFarmBackupCode(rawInput: string): FarmState | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+  try {
+    let parsed: unknown;
+    if (trimmed.startsWith(BACKUP_PREFIX)) {
+      const jsonText = base64ToUtf8(trimmed.slice(BACKUP_PREFIX.length).replace(/\s+/g, ''));
+      parsed = JSON.parse(jsonText);
+    } else if (trimmed.startsWith('{')) {
+      parsed = JSON.parse(trimmed);
+    } else {
+      return null;
+    }
+
+    const candidate =
+      parsed && typeof parsed === 'object' && 'state' in parsed
+        ? (parsed as { state?: FarmState }).state
+        : (parsed as FarmState);
+
+    if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.plots) || candidate.plots.length === 0) {
+      return null;
+    }
+
+    const normalized = normalizeLoadedFarmForSync(candidate);
+    const safeId = sanitizeFirestoreId(
+      normalized.profile?.id || `player-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      'player'
+    );
+    return {
+      ...normalized,
+      profile: {
+        ...normalized.profile,
+        id: safeId,
+        isGuest: false,
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function recordAnonymousVisit(isSignedIn: boolean): Promise<void> {

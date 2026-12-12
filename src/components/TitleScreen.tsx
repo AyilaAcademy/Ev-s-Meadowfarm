@@ -7,8 +7,10 @@ import {
   LogOut,
   Pencil,
   Play,
+  RefreshCw,
   Trash2,
   Trophy,
+  Upload,
   UserPlus,
   Users,
   Volume2,
@@ -33,6 +35,8 @@ interface TitleScreenProps {
   authUser: User | null;
   authBusy: boolean;
   authNotice?: AuthNoticeInfo | null;
+  cloudSyncBusy?: boolean;
+  cloudSyncSummary?: string | null;
   isOwnerAdmin: boolean;
   showCreateProfile: boolean;
   onChangeShowCreateProfile: (open: boolean) => void;
@@ -53,6 +57,8 @@ interface TitleScreenProps {
   onSignInGoogleRedirect?: () => void;
   onDismissAuthNotice?: () => void;
   onSignOutGoogle: () => void;
+  onSyncCloudNow?: () => void;
+  onImportBackupCode?: (code: string) => { ok: boolean; message: string };
   onOpenVisitors: () => void;
   onOpenLeaderboard: () => void;
   onOpenContact: () => void;
@@ -64,6 +70,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   authUser,
   authBusy,
   authNotice,
+  cloudSyncBusy = false,
+  cloudSyncSummary,
   isOwnerAdmin,
   showCreateProfile,
   onChangeShowCreateProfile,
@@ -76,6 +84,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSignInGoogleRedirect,
   onDismissAuthNotice,
   onSignOutGoogle,
+  onSyncCloudNow,
+  onImportBackupCode,
   onOpenVisitors,
   onOpenLeaderboard,
   onOpenContact,
@@ -90,6 +100,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [customFarmer, setCustomFarmer] = useState<CustomFarmerAvatar>({ ...DEFAULT_CUSTOM_FARMER });
   const [wantTutorial, setWantTutorial] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showImportBox, setShowImportBox] = useState(false);
+  const [importCodeText, setImportCodeText] = useState('');
+  const [importFeedback, setImportFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const latestProfile = profiles[0] ?? null;
 
@@ -347,41 +360,127 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
 
               {/* Cloud Save Account Row */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5D9C3] bg-[#F5EFE2] px-3 py-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Cloud className={`w-4 h-4 shrink-0 ${authUser ? 'text-[#2D5A27]' : 'text-[#8C6E52]'}`} />
-                  <div className="min-w-0">
+              <div className="mt-2.5 space-y-2 rounded-xl border border-[#E5D9C3] bg-[#F5EFE2] px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Cloud className={`w-4 h-4 shrink-0 ${authUser ? 'text-[#2D5A27]' : 'text-[#8C6E52]'}`} />
+                    <div className="min-w-0">
+                      {authUser ? (
+                        <div className="text-xs font-bold text-[#263A1F] truncate">
+                          Cloud Save On · {authUser.displayName || authUser.email}
+                        </div>
+                      ) : (
+                        <div className="text-xs font-semibold text-[#4A3D2C]">
+                          Sign in with Google to keep your farm saved across devices
+                        </div>
+                      )}
+                      {authUser && cloudSyncSummary && (
+                        <div className="text-[11px] font-medium text-[#5C4B3A] leading-snug">
+                          {cloudSyncSummary}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {authUser && onSyncCloudNow && (
+                      <button
+                        type="button"
+                        disabled={cloudSyncBusy || authBusy}
+                        onClick={onSyncCloudNow}
+                        title="Check Google Cloud for saved farms now"
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#2D5A27]/35 bg-[#ECF8E9] text-[11px] font-bold text-[#1E4E24] hover:bg-[#DCEFD7] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncBusy ? 'animate-spin' : ''}`} />
+                        <span>{cloudSyncBusy ? 'Syncing...' : 'Sync Now'}</span>
+                      </button>
+                    )}
                     {authUser ? (
-                      <div className="text-xs font-bold text-[#263A1F] truncate">
-                        Cloud Save On · {authUser.displayName || authUser.email}
-                      </div>
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={onSignOutGoogle}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#D5C6AA] bg-white text-[11px] font-bold text-[#5C4B3A] hover:bg-[#EFE6D4] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
                     ) : (
-                      <div className="text-xs font-semibold text-[#4A3D2C]">
-                        Sign in with Google to keep your farm saved across devices
-                      </div>
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={onSignInGoogle}
+                        className="min-h-[32px] px-3 py-1 rounded-lg bg-[#2D5A27] text-white text-[11px] font-bold hover:bg-[#23481E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>{authBusy ? 'Signing In...' : 'Sign In with Google'}</span>
+                      </button>
                     )}
                   </div>
                 </div>
-                {authUser ? (
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={onSignOutGoogle}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#D5C6AA] bg-white text-[11px] font-bold text-[#5C4B3A] hover:bg-[#EFE6D4] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={onSignInGoogle}
-                    className="min-h-[32px] px-3 py-1 rounded-lg bg-[#2D5A27] text-white text-[11px] font-bold hover:bg-[#23481E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>{authBusy ? 'Signing In...' : 'Sign In with Google'}</span>
-                  </button>
+
+                {onImportBackupCode && (
+                  <div className="pt-1 border-t border-[#E5D9C3]/80">
+                    {!showImportBox ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImportFeedback(null);
+                          setShowImportBox(true);
+                        }}
+                        className="text-[11px] font-bold text-[#7C5A34] hover:text-[#263A1F] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Upload className="w-3 h-3" />
+                        <span>Have a Farm Backup Code? Restore / Transfer Farm</span>
+                      </button>
+                    ) : (
+                      <div className="space-y-1.5 pt-1">
+                        <textarea
+                          rows={2}
+                          value={importCodeText}
+                          onChange={(e) => {
+                            setImportCodeText(e.target.value);
+                            if (importFeedback) setImportFeedback(null);
+                          }}
+                          placeholder="Paste EVFARM1:... backup code here"
+                          className="w-full rounded-lg border border-[#D5C6AA] bg-white px-2.5 py-1.5 text-[11px] font-[var(--font-mono)] text-[#2B241A] select-text resize-none"
+                        />
+                        {importFeedback && (
+                          <div
+                            className={`text-[11px] font-bold ${
+                              importFeedback.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                            }`}
+                          >
+                            {importFeedback.message}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = onImportBackupCode(importCodeText);
+                              setImportFeedback(res);
+                              if (res.ok) {
+                                setImportCodeText('');
+                              }
+                            }}
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#2D5A27] text-white text-[11px] font-bold hover:bg-[#23481E] cursor-pointer"
+                          >
+                            Restore Farm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowImportBox(false);
+                              setImportFeedback(null);
+                            }}
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[#D5C6AA] bg-white text-[11px] font-bold text-[#5C4B3A] hover:bg-[#EFE6D4] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 

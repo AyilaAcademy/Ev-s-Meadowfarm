@@ -3,9 +3,11 @@ import {
   Award,
   BarChart3,
   BookOpen,
+  Check,
   Clock,
   Cloud,
   CloudRain,
+  Copy,
   HeartPulse,
   Home,
   LogIn,
@@ -13,10 +15,12 @@ import {
   MessageSquare,
   Pencil,
   Play,
+  RefreshCw,
   RotateCcw,
   Snowflake,
   Sprout,
   Sun,
+  Upload,
   Volume2,
   VolumeX,
   Wind,
@@ -302,6 +306,8 @@ interface PauseModalProps {
   cloudAccountLabel?: string | null;
   authBusy?: boolean;
   authNotice?: AuthNoticeInfo | null;
+  cloudSyncBusy?: boolean;
+  cloudSyncSummary?: string | null;
   isOwnerAdmin?: boolean;
   onUpdateProfile?: (updates: {
     farmerName: string;
@@ -316,6 +322,9 @@ interface PauseModalProps {
   onSignInGoogleRedirect?: () => void;
   onDismissAuthNotice?: () => void;
   onSignOutGoogle?: () => void;
+  onSyncCloudNow?: () => void;
+  onExportBackupCode?: () => string;
+  onImportBackupCode?: (code: string) => { ok: boolean; message: string };
   onOpenVisitors?: () => void;
   onOpenContact?: () => void;
   onReturnTitle: () => void;
@@ -333,6 +342,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   cloudAccountLabel,
   authBusy,
   authNotice,
+  cloudSyncBusy = false,
+  cloudSyncSummary,
   isOwnerAdmin,
   onUpdateProfile,
   onToggleMusic,
@@ -342,6 +353,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onSignInGoogleRedirect,
   onDismissAuthNotice,
   onSignOutGoogle,
+  onSyncCloudNow,
+  onExportBackupCode,
+  onImportBackupCode,
   onOpenVisitors,
   onOpenContact,
   onReturnTitle,
@@ -360,6 +374,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     sanitizeCustomFarmer(activeProfile?.customFarmer)
   );
   const [formError, setFormError] = useState<string | null>(null);
+  const [showTransferPanel, setShowTransferPanel] = useState(false);
+  const [copiedBackup, setCopiedBackup] = useState(false);
+  const [importCodeInput, setImportCodeInput] = useState('');
+  const [importResult, setImportResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const openProfileEditor = (initialTab: 'profile' | 'farmer' = 'profile') => {
     if (!activeProfile) return;
@@ -615,20 +633,38 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             )}
 
             {cloudAccountLabel && onSignOutGoogle ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#C6DFBF] bg-[#EEF8EB] px-3 py-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#263A1F] truncate">
-                  <Cloud className="w-4 h-4 text-[#2D5A27] shrink-0" />
-                  <span className="truncate">{cloudAccountLabel}</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={onSignOutGoogle}
-                  className="px-2 py-1 rounded-lg border border-[#B7D4B0] bg-white text-[11px] font-bold text-[#4A3D2C] hover:bg-[#F4ECDC] inline-flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <LogOut className="w-3 h-3" />
-                  <span>Sign Out</span>
-                </button>
+              <div className="space-y-1.5 rounded-xl border border-[#C6DFBF] bg-[#EEF8EB] px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#263A1F] truncate">
+                    <Cloud className="w-4 h-4 text-[#2D5A27] shrink-0" />
+                    <span className="truncate">{cloudAccountLabel}</span>
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onSyncCloudNow && (
+                      <button
+                        type="button"
+                        disabled={cloudSyncBusy || authBusy}
+                        onClick={onSyncCloudNow}
+                        className="px-2 py-1 rounded-lg bg-[#2D5A27] text-white text-[11px] font-bold hover:bg-[#23481E] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${cloudSyncBusy ? 'animate-spin' : ''}`} />
+                        <span>{cloudSyncBusy ? 'Syncing...' : 'Sync Now'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={onSignOutGoogle}
+                      className="px-2 py-1 rounded-lg border border-[#B7D4B0] bg-white text-[11px] font-bold text-[#4A3D2C] hover:bg-[#F4ECDC] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <LogOut className="w-3 h-3" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                </div>
+                {cloudSyncSummary && (
+                  <div className="text-[11px] font-medium text-[#3B5233]">{cloudSyncSummary}</div>
+                )}
               </div>
             ) : onSignInGoogle ? (
               <div>
@@ -651,6 +687,100 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 )}
               </div>
             ) : null}
+
+            {(onExportBackupCode || onImportBackupCode) && (
+              <div className="rounded-xl border border-[#DFD2B8] bg-white p-2.5 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTransferPanel((prev) => !prev);
+                    setImportResult(null);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 text-xs font-bold text-[#4A3D2C] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Upload className="w-3.5 h-3.5 text-[#D97706]" />
+                    <span>Backup / Transfer Farm to Another Phone</span>
+                  </span>
+                  <span className="text-[11px] text-[#7C5A34]">
+                    {showTransferPanel ? 'Hide' : 'Open'}
+                  </span>
+                </button>
+
+                {showTransferPanel && (
+                  <div className="space-y-2.5 pt-1 border-t border-[#EFE6D4]">
+                    {onExportBackupCode && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const code = onExportBackupCode();
+                          try {
+                            await navigator.clipboard.writeText(code);
+                            setCopiedBackup(true);
+                            window.setTimeout(() => setCopiedBackup(false), 2800);
+                          } catch {
+                            setImportResult({
+                              ok: false,
+                              message: 'Could not copy automatically — please try again in your browser.',
+                            });
+                          }
+                        }}
+                        className="w-full min-h-[38px] rounded-lg border border-[#2D5A27]/35 bg-[#EEF8EB] hover:bg-[#DFF1DA] px-3 py-1.5 text-xs font-bold text-[#1E4E24] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {copiedBackup ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Backup Code Copied! Text or save it for later</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy This Farm&apos;s Backup Code</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {onImportBackupCode && (
+                      <div className="space-y-1.5">
+                        <textarea
+                          rows={2}
+                          value={importCodeInput}
+                          onChange={(e) => {
+                            setImportCodeInput(e.target.value);
+                            if (importResult) setImportResult(null);
+                          }}
+                          placeholder="Paste EVFARM1:... backup code to restore a farm"
+                          className="w-full rounded-lg border border-[#D5C6AA] bg-[#FAF6EC] px-2.5 py-1.5 text-[11px] font-[var(--font-mono)] text-[#2B241A] select-text resize-none"
+                        />
+                        {importResult && (
+                          <p
+                            className={`text-[11px] font-bold ${
+                              importResult.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                            }`}
+                          >
+                            {importResult.message}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = onImportBackupCode(importCodeInput);
+                            setImportResult(res);
+                            if (res.ok) {
+                              setImportCodeInput('');
+                            }
+                          }}
+                          className="w-full min-h-[36px] rounded-lg bg-[#D97706] hover:bg-[#B45309] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          Restore Farm from Backup Code
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {isOwnerAdmin && onOpenVisitors && (
               <button

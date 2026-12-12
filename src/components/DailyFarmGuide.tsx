@@ -130,7 +130,7 @@ export const DailyFarmGuide: React.FC<DailyFarmGuideProps> = ({
               ? `${PHASE_META[activeShift].label} Chore: ${nextStep.title}`
               : 'All Morning, Afternoon & Night chores complete!'
           }
-          className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+          className={`h-8 sm:h-9 px-2 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
             isUrgent
               ? 'bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-xs'
               : hasRewardWaiting
@@ -145,15 +145,15 @@ export const DailyFarmGuide: React.FC<DailyFarmGuideProps> = ({
           }`}
         >
           {isUrgent ? (
-            <HeartPulse className="w-4 h-4 shrink-0" />
+            <HeartPulse className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           ) : canClaimDailyStar ? (
-            <Award className="w-4 h-4 shrink-0" />
+            <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           ) : hasRewardWaiting ? (
-            <Gift className="w-4 h-4 shrink-0" />
+            <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           ) : (
             <PhaseIcon
               phase={activeShift}
-              className={`w-4 h-4 shrink-0 ${
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
                 allShiftsDone
                   ? 'text-[#2D5A27]'
                   : activeShift === 'night'
@@ -165,13 +165,27 @@ export const DailyFarmGuide: React.FC<DailyFarmGuideProps> = ({
             />
           )}
           <span className="font-[var(--font-mono)] tabular-nums">
-            {canClaimDailyStar
-              ? 'Daily Star!'
-              : hasRewardWaiting
-              ? `Chores (+${totalRewardsWaiting})`
-              : allShiftsDone
-              ? `All Done ${totalCompletedCount}/${totalCount}`
-              : `${PHASE_META[activeShift].label} ${activeShiftDoneCount}/${activeShiftTotalCount}`}
+            {canClaimDailyStar ? (
+              <>
+                <span className="sm:hidden">Star!</span>
+                <span className="hidden sm:inline">Daily Star!</span>
+              </>
+            ) : hasRewardWaiting ? (
+              <>
+                <span className="sm:hidden">+{totalRewardsWaiting}</span>
+                <span className="hidden sm:inline">Chores (+{totalRewardsWaiting})</span>
+              </>
+            ) : allShiftsDone ? (
+              <>
+                <span className="sm:hidden">{totalCompletedCount}/{totalCount}</span>
+                <span className="hidden sm:inline">Done {totalCompletedCount}/{totalCount}</span>
+              </>
+            ) : (
+              <>
+                <span className="sm:hidden">{activeShiftDoneCount}/{activeShiftTotalCount}</span>
+                <span className="hidden sm:inline">Chores {activeShiftDoneCount}/{activeShiftTotalCount}</span>
+              </>
+            )}
           </span>
         </button>
 
